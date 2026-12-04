@@ -11,18 +11,19 @@ type Props = {
 };
 
 function fallbackPoints(shape: ParticleShape) {
-  const mark = getXianovaMarkPoints();
-  return Array.from({ length: 1050 }, (_, i) => {
+  const count = 1050;
+  const mark = shape === 0 ? getXianovaMarkPoints(count) : null;
+  return Array.from({ length: count }, (_, i) => {
     const u = i * 2.3999632297;
     const v = i * .963373;
     const radius = 1 + .1 * Math.cos(u * 3);
     let x = (radius + .26 * Math.cos(v)) * Math.cos(u);
     let y = (radius + .26 * Math.cos(v)) * Math.sin(u);
     let z = .26 * Math.sin(v);
-    if (shape === 0) {
-      const position = ((i * 337) % (mark.length / 2)) * 2;
-      x = mark[position];
-      y = mark[position + 1];
+    if (mark) {
+      x = mark[i * 2];
+      y = mark[i * 2 + 1];
+      z = 0;
     } else if (shape === 2) {
       const radial = 1 + .075 * Math.cos(3 * u + .2) + .045 * Math.sin(2 * u - .6);
       const twist = .5 * u + 1.22 + .17 * Math.sin(2 * u);

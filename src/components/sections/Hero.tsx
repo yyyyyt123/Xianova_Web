@@ -8,8 +8,8 @@ import { useBrandOpening } from "../BrandOpening";
 import type { ParticleShape } from "@/lib/particle-field";
 import "./particle-hero.css";
 
-// Lead with the spatial sculpture; retain the official mark as an optional form.
-const SHAPE_ORDER: readonly ParticleShape[] = [2, 1, 0];
+// Lead with the official Xianova mark; retain the spatial sculptures as optional forms.
+const SHAPE_ORDER: readonly ParticleShape[] = [0, 1, 2];
 
 /** A restrained editorial stage for the live particle sculpture. */
 export function Hero() {
@@ -18,7 +18,7 @@ export function Hero() {
   const intro = useTranslations("opening");
   const nav = useTranslations("nav");
   const { playing, holdingHero, canReplay, replay } = useBrandOpening();
-  const [shape, setShape] = useState<ParticleShape>(2);
+  const [shape, setShape] = useState<ParticleShape>(0);
   const [animated, setAnimated] = useState(false);
   const [available, setAvailable] = useState<boolean | null>(null);
   const settings = useRef<HTMLDetailsElement>(null);

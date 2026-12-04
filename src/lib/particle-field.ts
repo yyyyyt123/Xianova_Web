@@ -1,4 +1,4 @@
-import { getXianovaMarkPoints } from "./xianova-mark";
+import { sampleXianovaMark } from "./xianova-mark";
 
 export type ParticleShape = 0 | 1 | 2;
 export type ParticleField = {
@@ -14,6 +14,7 @@ precision highp float;
 attribute vec2 a_surface;
 attribute vec4 a_grain;
 attribute vec3 a_mark;
+attribute vec4 a_markMeta;
 uniform float u_time, u_dpr, u_density, u_reveal, u_scatter;
 uniform vec3 u_weights;
 uniform vec4 u_layout, u_title;
@@ -70,8 +71,10 @@ void main() {
   vec3 ringNormal=vec3(cos(angle)*cos(phi),sin(angle)*cos(phi),sin(phi));
   vec3 ring=vec3(cos(angle),sin(angle),0.)+ringNormal*.26;
   float spatial=1.-u_weights.x;
-  vec3 point=a_mark*u_weights.x+ring*u_weights.y+ribbon*u_weights.z;
-  vec3 normal=normalize(vec3(0.,0.,1.)*u_weights.x+ringNormal*u_weights.y+ribbonNormal*u_weights.z);
+  vec3 markNormalLocal=normalize(vec3(a_markMeta.xy*.68,.73));
+  vec3 markPoint=a_mark+markNormalLocal*(.0035*sin(u_time*.95+abs(a_markMeta.w)*14.));
+  vec3 spatialPoint=ring*u_weights.y+ribbon*u_weights.z;
+  vec3 spatialNormal=ringNormal*u_weights.y+ribbonNormal*u_weights.z;
   // A small subset of the existing buffer draws three different objects.
   // The same two contact anchors and constraint axis recur on each object.
   // Object shape changes, manipulation relationships remain transferable.
@@ -96,15 +99,15 @@ void main() {
       local=vec2(side*.16,0.)+vec2(cos(a_surface.y*TAU),sin(a_surface.y*TAU))*.010*sqrt(a_grain.y);
     }
     vec3 objectPoint=centre+tangent*local.x+transverse*local.y+objectNormal*.055;
-    point=mix(point,objectPoint,u_weights.z);
-    normal=normalize(mix(normal,objectNormal,u_weights.z));
+    spatialPoint=mix(spatialPoint,objectPoint,u_weights.z);
+    spatialNormal=normalize(mix(spatialNormal,objectNormal,u_weights.z));
     semantic=u_weights.z;
   }
   if (a_grain.x>=.025 && a_grain.x<.029 && u_weights.z>0.) {
     vec3 routePoint, routeNormal;
     surface(.70+TAU*a_surface.x,0.,routePoint,routeNormal);
-    point=mix(point,routePoint+routeNormal*.055,u_weights.z);
-    normal=normalize(mix(normal,routeNormal,u_weights.z));
+    spatialPoint=mix(spatialPoint,routePoint+routeNormal*.055,u_weights.z);
+    spatialNormal=normalize(mix(spatialNormal,routeNormal,u_weights.z));
     semantic=u_weights.z;
     semanticActivation=transfer*(1.-smoothstep(progress,progress+.06,a_surface.x));
     route=1.;
@@ -114,11 +117,15 @@ void main() {
   float rim=across*across;
   vec3 drift=normalize(a_grain.yzw-vec3(.4999));
   float spread=(1.-arrival)*(1.-arrival)*.65+u_scatter*u_scatter*.95;
-  point+=drift*(.18+.62*a_grain.w)*spread+normal*(a_grain.z-.5)*.016*rim*spatial;
+  markPoint+=drift*(.18+.62*a_grain.w)*spread;
+  spatialPoint+=drift*(.18+.62*a_grain.w)*spread+spatialNormal*(a_grain.z-.5)*.016*rim;
+  mat3 markRotation=turnX(.055*sin(u_time*.34)+u_tilt.y*1.55)
+    *turnY(-.13+.075*cos(u_time*.26)+u_tilt.x*1.95)*turnZ(.022*sin(u_time*.20));
   mat3 rotation=turnX(-.86+.06*sin(u_time*.09)+u_tilt.y)
     *turnY(.22+.10*sin(u_time*.06)+u_tilt.x)*turnZ(.72+.10*sin(u_time*.07));
-  point=mix(point,rotation*point,spatial);
-  normal=normalize(mix(normal,rotation*normal,spatial));
+  vec3 markNormal=normalize(markRotation*markNormalLocal);
+  vec3 point=(markRotation*markPoint)*u_weights.x+(rotation*spatialPoint);
+  vec3 normal=normalize(markNormal*u_weights.x+(rotation*spatialNormal));
   float cameraDepth=4.8-point.z;
   vec2 projected=point.xy*2.95/cameraDepth*vec2(1./u_layout.w,1.)*u_layout.z+u_layout.xy;
   vec2 pixel=(projected*.5+.5)*u_size;
@@ -137,17 +144,28 @@ void main() {
   float edgeProfile=exp(-pow(abs(across)/.96,8.));
   float softness=mix(.42,1.,smoothstep(0.,1.,cameraDepth/6.));
   float inkDensity=(.09+.53*grazing)*mix(1.,edgeProfile,u_weights.z);
+  float markFacing=abs(dot(markNormal,normalize(vec3(-.36,.74,.56))));
+  float edgeWeight=a_markMeta.z;
+  float isRing=step(a_markMeta.w,0.);
+  float ringU=clamp((-a_markMeta.w-.02)/.96,0.,1.);
+  float orbPhase=ringU*TAU-u_time*(TAU/15.);
+  float twinArc=pow(max(0.,cos(orbPhase)),10.)*.76+pow(max(0.,-cos(orbPhase)),12.)*.44;
+  float bladeWave=pow(.5+.5*cos((a_markMeta.w-u_time*.11)*TAU),6.);
+  float markDensity=mix(.15+.11*(1.-markFacing),.33+.07*(1.-markFacing),edgeWeight)*(1.+.22*twinArc*isRing);
+  float markTone=mix(.66*smoothstep(.05,.95,markFacing),.08+.14*smoothstep(.2,.95,markFacing),edgeWeight);
   float pointerLift=max(0.,wave)*.035;
-  v_alpha=mix(.38,inkDensity,spatial)*softness*clearText*edgeFade*arrival
+  v_alpha=mix(markDensity,inkDensity,spatial)*softness*clearText*edgeFade*arrival
     *(1.-smoothstep(.2,1.,u_scatter))*u_density*1.6;
-  v_tone=mix(.1,.8*smoothstep(.08,.95,facing),spatial);
+  v_tone=mix(markTone,.8*smoothstep(.08,.95,facing),spatial);
   float carrier=smoothstep(.89,.998,cos(angle-(.70+TAU*progress)))*transfer;
   float relationLane=exp(-across*across/.18);
   float pattern=.5+.5*cos(across*9.);
   v_alpha*=1.+aggregation*pattern*.24*u_weights.z;
   float objectClearance=max(source,max(targetA,targetB))*exp(-across*across/.16);
   v_alpha*=1.-objectClearance*.68*u_weights.z;
-  v_signal=clamp((aggregation*pattern*.30+carrier*relationLane*.58+pointerLift)*u_weights.z,0.,.68);
+  float spatialSignal=(aggregation*pattern*.30+carrier*relationLane*.58+pointerLift)*u_weights.z;
+  float markSignal=mix(bladeWave*.38*(.35+.65*edgeWeight),min(.74,twinArc),isRing)+max(0.,wave)*.42;
+  v_signal=clamp(mix(markSignal,spatialSignal,spatial),0.,.74);
   float anchor=step(.021,a_grain.x);
   float axis=step(.017,a_grain.x);
   float trace=smoothstep(a_surface.x-.08,a_surface.x+.08,.25+.75*semanticActivation);
@@ -178,14 +196,14 @@ void main() {
   if(r2>1.) discard;
   float optical=exp(-1.6*r2)*(1.-smoothstep(.35,1.,r2));
   float alpha=v_alpha*optical;
-  vec3 graphite=vec3(.12,.17,.20), silver=vec3(.77,.81,.83);
-  vec3 pigment=mix(mix(graphite,silver,v_tone),vec3(.16,.39,.46),v_signal);
+  vec3 graphite=vec3(.11,.17,.21), silver=vec3(.73,.78,.82);
+  vec3 pigment=mix(mix(graphite,silver,v_tone),vec3(.11,.40,.47),v_signal);
   gl_FragColor=vec4(pigment*alpha,alpha);
 }
 `;
 
 const clamp = (n: number, low: number, high: number) => Math.max(low, Math.min(high, n));
-const STRIDE = 9 * 4;
+const STRIDE = 13 * 4;
 
 export function createParticleField(canvas: HTMLCanvasElement): ParticleField | null {
   const gl = canvas.getContext("webgl", { alpha: true, antialias: false, depth: false, premultipliedAlpha: true, powerPreference: "low-power" });
@@ -220,32 +238,43 @@ export function createParticleField(canvas: HTMLCanvasElement): ParticleField | 
   }
 
   const capacity = Math.round(clamp(Math.max(innerWidth * innerHeight, (window.screen?.width || 0) * (window.screen?.height || 0) * .55) * .72, 180000, 800000));
-  const points = new Float32Array(capacity * 9);
-  const mark = getXianovaMarkPoints();
+  const points = new Float32Array(capacity * 13);
+  const { positions: markPos, meta: markMeta } = sampleXianovaMark(capacity);
   let seed = 46297;
   const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
   for (let i = 0; i < capacity; i++) {
-    const offset = i * 9;
+    const offset = i * 13;
+    const pOff = i * 3;
+    const mOff = i * 4;
     // Low-discrepancy surface coverage, with small deterministic jitter. This
     // avoids the coarse clumps produced by entirely random UV sampling.
     points[offset] = (i * .7548776662466927 + random() * .005) % 1;
     points[offset + 1] = (i * .5698402909980532 + random() * .005) % 1;
     for (let j = 2; j < 6; j++) points[offset + j] = random();
-    const m = ((i * 337) % (mark.length / 2)) * 2;
-    points[offset + 6] = mark[m] + (points[offset + 3] - .5) * .015;
-    points[offset + 7] = mark[m + 1] + (points[offset + 4] - .5) * .015;
-    points[offset + 8] = (points[offset + 5] - .5) * .09;
+    points[offset + 6] = markPos[pOff];
+    points[offset + 7] = markPos[pOff + 1];
+    points[offset + 8] = markPos[pOff + 2];
+    points[offset + 9] = markMeta[mOff];
+    points[offset + 10] = markMeta[mOff + 1];
+    points[offset + 11] = markMeta[mOff + 2];
+    points[offset + 12] = markMeta[mOff + 3];
   }
   const grains = gl.createBuffer();
   if (!grains) { gl.deleteProgram(program); return null; }
   gl.bindBuffer(gl.ARRAY_BUFFER, grains);
   gl.bufferData(gl.ARRAY_BUFFER, points, gl.STATIC_DRAW);
   gl.useProgram(program);
-  const attributes = [gl.getAttribLocation(program, "a_surface"), gl.getAttribLocation(program, "a_grain"), gl.getAttribLocation(program, "a_mark")];
+  const attributes = [
+    gl.getAttribLocation(program, "a_surface"),
+    gl.getAttribLocation(program, "a_grain"),
+    gl.getAttribLocation(program, "a_mark"),
+    gl.getAttribLocation(program, "a_markMeta"),
+  ];
   attributes.forEach(attribute => gl.enableVertexAttribArray(attribute));
   gl.vertexAttribPointer(attributes[0], 2, gl.FLOAT, false, STRIDE, 0);
   gl.vertexAttribPointer(attributes[1], 4, gl.FLOAT, false, STRIDE, 8);
   gl.vertexAttribPointer(attributes[2], 3, gl.FLOAT, false, STRIDE, 24);
+  gl.vertexAttribPointer(attributes[3], 4, gl.FLOAT, false, STRIDE, 36);
   const uniforms = Object.fromEntries(["time", "dpr", "density", "reveal", "scatter", "weights", "layout", "title", "size", "pointer", "tilt", "hover"].map(name => [name, gl.getUniformLocation(program, `u_${name}`)]));
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
