@@ -13,7 +13,8 @@ type Props = {
 function fallbackPoints(shape: ParticleShape) {
   const count = 1050;
   const mark = shape === 0 ? getXianovaMarkPoints(count) : null;
-  return Array.from({ length: count }, (_, i) => {
+  const pointCount = mark ? mark.length / 2 : count;
+  return Array.from({ length: pointCount }, (_, i) => {
     const u = i * 2.3999632297;
     const v = i * .963373;
     const radius = 1 + .1 * Math.cos(u * 3);
@@ -41,8 +42,12 @@ function fallbackPoints(shape: ParticleShape) {
       z = y1 * Math.sin(-.86) + z2 * Math.cos(-.86);
     }
     const perspective = shape === 2 ? 4.8 / (4.8 - z) : 3.8 / (3.8 + z);
+    const sx = mark ? 358 : 260;
+    const sy = mark ? 358 : 220;
+    const cx = 979;
+    const cy = 459;
     // Keep SSR and browser SVG attributes identical across JS math engines.
-    return { x: +(980 + x * 282 * perspective).toFixed(3), y: +(385 - y * 220 * perspective).toFixed(3), opacity: +(.20 + (Math.sin(v) + 1) * .2).toFixed(3) };
+    return { x: +(cx + x * sx * perspective).toFixed(3), y: +(cy - y * sy * perspective).toFixed(3), opacity: +(.28 + (Math.sin(v) + 1) * .2).toFixed(3) };
   });
 }
 
@@ -51,7 +56,7 @@ export function PointCloud({ shape = 0, animated = false, onAvailabilityChange }
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fieldRef = useRef<ParticleField | null>(null);
   const configRef = useRef({ shape, animated, onAvailabilityChange });
-  const [available, setAvailable] = useState(false);
+  const [status, setStatus] = useState<"pending" | "webgl" | "fallback">("pending");
   const fallback = useMemo(() => fallbackPoints(shape), [shape]);
 
   useEffect(() => {
@@ -60,22 +65,28 @@ export function PointCloud({ shape = 0, animated = false, onAvailabilityChange }
     const initialize = () => {
       fieldRef.current?.dispose();
       fieldRef.current = null;
-      try { fieldRef.current = createParticleField(canvas); }
+      try {
+        const prefersStatic =
+          window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+          window.matchMedia("(max-width: 1023px)").matches;
+        fieldRef.current = createParticleField(canvas, {
+          shape: configRef.current.shape,
+          animated: configRef.current.animated,
+          prefersStatic,
+        });
+      }
       catch (error) { console.error("Particle renderer initialization failed", error); }
       const ready = !!fieldRef.current;
-      setAvailable(ready);
+      setStatus(ready ? "webgl" : "fallback");
       configRef.current.onAvailabilityChange?.(ready);
-      if (fieldRef.current) {
-        fieldRef.current.setShape(configRef.current.shape);
-        fieldRef.current.setAnimated(configRef.current.animated);
-      } else canvas.dataset.renderer = "fallback";
+      if (!ready) canvas.dataset.renderer = "fallback";
     };
     const onLost = (event: Event) => {
       event.preventDefault();
       fieldRef.current?.dispose();
       fieldRef.current = null;
       canvas.dataset.renderer = "fallback";
-      setAvailable(false);
+      setStatus("fallback");
       configRef.current.onAvailabilityChange?.(false);
     };
     canvas.addEventListener("webglcontextlost", onLost);
@@ -96,9 +107,11 @@ export function PointCloud({ shape = 0, animated = false, onAvailabilityChange }
   }, [shape, animated, onAvailabilityChange]);
 
   return (
-    <div className="particle-art" data-available={available} aria-hidden="true">
+    <div className="particle-art" data-available={status === "webgl"} data-status={status} aria-hidden="true">
       <svg className="particle-art-fallback" viewBox="0 0 1440 900" fill="#586e7b">
-        {fallback.map((point, i) => <circle key={i} cx={point.x} cy={point.y} r={i % 4 === 0 ? 1.2 : .8} opacity={point.opacity} />)}
+        {shape === 0
+          ? fallback.map((point, i) => <rect key={i} x={+(point.x - 1.6).toFixed(2)} y={+(point.y - 1.6).toFixed(2)} width="3.2" height="3.2" opacity={point.opacity} />)
+          : fallback.map((point, i) => <circle key={i} cx={point.x} cy={point.y} r={i % 4 === 0 ? 1.2 : .8} opacity={point.opacity} />)}
       </svg>
       <canvas ref={canvasRef} className="particle-art-canvas" data-renderer="pending" />
     </div>

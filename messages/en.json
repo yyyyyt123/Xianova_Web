@@ -123,6 +123,8 @@
       "Generalization"
     ],
     "bottomNote": "UNDERSTAND STRUCTURE · TRANSFER SKILLS",
+    "indexEmbodiment": "Cross-Embodiment Retargeting",
+    "indexScene": "Cross-Scene Generalization",
     "pause": "Pause motion",
     "play": "Play motion",
     "fallback": "Static illustration on this device"

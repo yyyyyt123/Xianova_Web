@@ -70,8 +70,8 @@ function buildBladeField(rawNorm: readonly number[], bladeOffset: number): Blade
   let area2 = 0;
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
   for (let i = 0; i < count; i++) {
-    const x = rawNorm[i * 2] * MARK_RADIUS;
-    const y = rawNorm[i * 2 + 1] * MARK_RADIUS;
+    const x = rawNorm[i * 2] * MARK_RADIUS * 0.985;
+    const y = rawNorm[i * 2 + 1] * MARK_RADIUS * 0.985;
     poly[i * 2] = x;
     poly[i * 2 + 1] = y;
     if (x < minX) minX = x;
@@ -100,7 +100,7 @@ function buildBladeField(rawNorm: readonly number[], bladeOffset: number): Blade
   }
   const totalLen = cumLen[count];
 
-  const pad = 0.025 * MARK_RADIUS;
+  const pad = 0.045 * MARK_RADIUS;
   minX -= pad;
   maxX += pad;
   minY -= pad;
@@ -186,25 +186,12 @@ function queryOutwardGradient(field: BladeField, x: number, y: number): [number,
   return [gx / len, gy / len];
 }
 
-function findArcSegment(field: BladeField, targetLen: number): [number, number] {
-  let lo = 0;
-  let hi = field.count - 1;
-  while (lo < hi) {
-    const mid = (lo + hi + 1) >> 1;
-    if (field.cumLen[mid] <= targetLen) lo = mid;
-    else hi = mid - 1;
-  }
-  const segStart = field.cumLen[lo];
-  const segLen = Math.max(1e-6, field.cumLen[lo + 1] - segStart);
-  return [lo, (targetLen - segStart) / segLen];
-}
-
 let cachedBlades: [BladeField, BladeField] | null = null;
 function getBlades(): [BladeField, BladeField] {
   if (!cachedBlades) {
     cachedBlades = [
-      buildBladeField(UPPER_BLADE_NORM, 0.026),
-      buildBladeField(LOWER_BLADE_NORM, -0.026),
+      buildBladeField(UPPER_BLADE_NORM, 0.014),
+      buildBladeField(LOWER_BLADE_NORM, -0.014),
     ];
   }
   return cachedBlades;
@@ -213,168 +200,132 @@ function getBlades(): [BladeField, BladeField] {
 export type XianovaMarkSamples = {
   /** Tightly packed (x, y, z) positions (`count * 3`). */
   positions: Float32Array;
-  /** Tightly packed (nx, ny, edgeWeight, partPhase) optical/relief attributes (`count * 4`). */
+  /** Tightly packed (nx, ny, edgeWeight, partPhase) optical/relief attributes (`count * 4`).
+   * Duplicate overflow vertices reserved for shapes 1/2 carry `edgeWeight = -1` so pixel mode culls them cleanly. */
   meta: Float32Array;
 };
 
-/** Continuously samples the outer orbital seal ring, crisp bevel rims, and sculpted 3D relief blades.
- * Particles are evenly interleaved so any GPU drawArrays prefix [0..activeCount] preserves full silhouette fidelity. */
-export function sampleXianovaMark(count: number): XianovaMarkSamples {
+const GRID_STEP = 0.029;
+const GRID_HALF_COLS = 44; // 89 columns: x in [-1.276, +1.276]
+const GRID_HALF_ROWS = 44; // 89 rows:    y in [-1.276, +1.276]
+
+type LatticeCache = {
+  positions: Float32Array;
+  meta: Float32Array;
+  totalCells: number;
+  sealCells: number;
+};
+
+let cachedLattice: LatticeCache | null = null;
+function getPixelLattice(): LatticeCache {
+  if (cachedLattice) return cachedLattice;
   const [upper, lower] = getBlades();
-  const positions = new Float32Array(count * 3);
-  const meta = new Float32Array(count * 4);
 
-  const rIn = MARK_RING_INNER * MARK_RADIUS;
-  const rOut = MARK_RING_OUTER * MARK_RADIUS;
-  const ringSpan = rOut - rIn;
+  const sealPos: number[] = [];
+  const sealMeta: number[] = [];
+  const ambPos: number[] = [];
+  const ambMeta: number[] = [];
 
-  // Compute exact interleaved role counts upfront so low-discrepancy cursors span [0, 1) cleanly.
-  let totalRing = 0;
-  let totalRimUpper = 0;
-  let totalRimLower = 0;
-  for (let k = 0; k < count; k++) {
-    const slot = k % 25;
-    if (slot < 7) totalRing++;
-    else if (slot < 14) {
-      if ((slot & 1) === 1) totalRimUpper++;
-      else totalRimLower++;
+  const rInBand = 0.938 * MARK_RADIUS;
+  const rOutBand = 1.008 * MARK_RADIUS;
+  const ambOuter = 1.055 * MARK_RADIUS;
+  const ambHaloMax = 1.18 * MARK_RADIUS;
+  const ambInner = 0.905 * MARK_RADIUS;
+
+  for (let iy = -GRID_HALF_ROWS; iy <= GRID_HALF_ROWS; iy++) {
+    const gy = +(iy * GRID_STEP).toFixed(5);
+    for (let ix = -GRID_HALF_COLS; ix <= GRID_HALF_COLS; ix++) {
+      const gx = +(ix * GRID_STEP).toFixed(5);
+      const r = Math.hypot(gx, gy);
+      const dUp = querySdf(upper, gx, gy);
+      const dLo = querySdf(lower, gx, gy);
+
+      if (dUp > 0) {
+        const [nx, ny] = queryOutwardGradient(upper, gx, gy);
+        const t = Math.min(1, dUp / (0.165 * MARK_RADIUS));
+        const dome = Math.sin(t * Math.PI * 0.5);
+        const edgeFadeNorm = Math.max(0.15, 1 - t * 0.72);
+        const partCode = 0.05 + 0.90 * Math.max(0, Math.min(1, (MARK_RADIUS - gy) / MARK_RADIUS));
+        sealPos.push(gx, gy, 0.012 + 0.075 * dome + upper.bladeOffset);
+        sealMeta.push(nx * edgeFadeNorm, ny * edgeFadeNorm, Math.exp(-dUp / (0.036 * MARK_RADIUS)), partCode);
+      } else if (dLo > 0) {
+        const [nx, ny] = queryOutwardGradient(lower, gx, gy);
+        const t = Math.min(1, dLo / (0.165 * MARK_RADIUS));
+        const dome = Math.sin(t * Math.PI * 0.5);
+        const edgeFadeNorm = Math.max(0.15, 1 - t * 0.72);
+        const partCode = 1.05 + 0.90 * Math.max(0, Math.min(1, -gy / MARK_RADIUS));
+        sealPos.push(gx, gy, 0.012 + 0.075 * dome + lower.bladeOffset);
+        sealMeta.push(nx * edgeFadeNorm, ny * edgeFadeNorm, Math.exp(-dLo / (0.036 * MARK_RADIUS)), partCode);
+      } else if (r >= rInBand && r <= rOutBand) {
+        const uAngle = ((Math.PI * 0.5 - Math.atan2(gy, gx)) / TAU + 1) % 1;
+        sealPos.push(gx, gy, 0.015);
+        sealMeta.push(gx / r, gy / r, 0.92, -(0.02 + 0.96 * uAngle));
+      } else if (r > ambOuter && r <= ambHaloMax) {
+        const radialNorm = Math.min(1, Math.max(0, (r - ambOuter) / (ambHaloMax - ambOuter)));
+        ambPos.push(gx, gy, -0.018);
+        ambMeta.push(0, 0, 0.08, 3.0 + radialNorm);
+      } else if (r < ambInner && dUp < -0.024 && dLo < -0.024) {
+        ambPos.push(gx, gy, -0.018);
+        ambMeta.push(0, 0, 0.08, 3.15);
+      }
     }
   }
 
-  let seed = 73913;
-  const rand = () => {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
+  const sealCells = sealPos.length / 3;
+  const ambCells = ambPos.length / 3;
+  const totalCells = sealCells + ambCells;
+  const positions = new Float32Array(totalCells * 3);
+  const meta = new Float32Array(totalCells * 4);
 
-  const PHI_RECIP = 0.6180339887498949;
-  let iRing = 0;
-  let iRimUpper = 0;
-  let iRimLower = 0;
-  let iCoreUpper = 0;
-  let iCoreLower = 0;
+  positions.set(sealPos, 0);
+  positions.set(ambPos, sealCells * 3);
+  meta.set(sealMeta, 0);
+  meta.set(ambMeta, sealCells * 4);
 
-  const emitRim = (idx: number, blade: BladeField, step: number, rimTotal: number) => {
-    const s = ((step / Math.max(1, rimTotal) + rand() * (0.65 / Math.max(1, rimTotal))) % 1) * blade.totalLen;
-    const [seg, t] = findArcSegment(blade, s);
-    const next = (seg + 1) % blade.count;
+  cachedLattice = { positions, meta, totalCells, sealCells };
+  return cachedLattice;
+}
 
-    const bx = blade.poly[seg * 2] + (blade.poly[next * 2] - blade.poly[seg * 2]) * t;
-    const by = blade.poly[seg * 2 + 1] + (blade.poly[next * 2 + 1] - blade.poly[seg * 2 + 1]) * t;
+/** Builds a non-overlapping architectural square-pixel lattice spanning the hero stage,
+ * tagging overflow buffer slots (`count > totalCells`) with `meta.z = -1` for zero-overdraw culling in pixel mode. */
+export function sampleXianovaMark(count: number): XianovaMarkSamples {
+  const lattice = getPixelLattice();
+  const positions = new Float32Array(count * 3);
+  const meta = new Float32Array(count * 4);
 
-    const nxRaw = blade.outNormX[seg] * (1 - t) + blade.outNormX[next] * t;
-    const nyRaw = blade.outNormY[seg] * (1 - t) + blade.outNormY[next] * t;
-    const nLen = Math.hypot(nxRaw, nyRaw) || 1;
-    const nx = nxRaw / nLen;
-    const ny = nyRaw / nLen;
+  const directCount = Math.min(count, lattice.totalCells);
+  positions.set(lattice.positions.subarray(0, directCount * 3), 0);
+  meta.set(lattice.meta.subarray(0, directCount * 4), 0);
 
-    const inset = -Math.log(1 - rand() * 0.90) * 0.022 * MARK_RADIUS;
-    const px = bx - nx * inset;
-    const py = by - ny * inset;
-    const side = rand() < 0.78 ? 1 : -1;
-    const bevelZ = 0.016 + 0.045 * Math.sqrt(Math.min(1, inset / (0.032 * MARK_RADIUS)));
-
+  // Fill remaining buffer slots (used when morphing into shapes 1 & 2) with recycled seal coords marked extra (-1).
+  const sealN = lattice.sealCells;
+  for (let idx = directCount; idx < count; idx++) {
+    const src = ((idx * 389) % sealN);
     const pOff = idx * 3;
+    const sOff = src * 3;
     const mOff = idx * 4;
-    positions[pOff] = px;
-    positions[pOff + 1] = py;
-    positions[pOff + 2] = side * bevelZ + blade.bladeOffset;
-
-    meta[mOff] = nx;
-    meta[mOff + 1] = ny;
-    meta[mOff + 2] = 0.94;
-    meta[mOff + 3] = 0.05 + 0.95 * Math.max(0, Math.min(1, (MARK_RADIUS - py) / (2 * MARK_RADIUS)));
-  };
-
-  const emitCore = (idx: number, blade: BladeField, step: number) => {
-    const cellPairs = blade.cells.length >> 1;
-    let px = 0;
-    let py = 0;
-    let d = 0;
-    for (let attempt = 0; attempt < 24; attempt++) {
-      const cIdx = attempt === 0 ? ((step * 2654435761) >>> 0) % cellPairs : (rand() * cellPairs) | 0;
-      const gx = blade.cells[cIdx * 2];
-      const gy = blade.cells[cIdx * 2 + 1];
-      const candX = blade.minX + (gx + rand()) * blade.dx;
-      const candY = blade.minY + (gy + rand()) * blade.dy;
-      const candD = querySdf(blade, candX, candY);
-      if (candD > 0) {
-        px = candX;
-        py = candY;
-        d = candD;
-        break;
-      }
-    }
-    if (d <= 0) {
-      const seg = (step * 13) % blade.count;
-      px = blade.poly[seg * 2] - blade.outNormX[seg] * 0.03 * MARK_RADIUS;
-      py = blade.poly[seg * 2 + 1] - blade.outNormY[seg] * 0.03 * MARK_RADIUS;
-      d = 0.03 * MARK_RADIUS;
-    }
-
-    const [nx, ny] = queryOutwardGradient(blade, px, py);
-    const dome = Math.sqrt(Math.min(1, d / (0.145 * MARK_RADIUS)));
-    const side = rand() < 0.74 ? 1 : -1;
-
-    const pOff = idx * 3;
-    const mOff = idx * 4;
-    positions[pOff] = px;
-    positions[pOff + 1] = py;
-    positions[pOff + 2] = side * (0.014 + 0.095 * dome) + blade.bladeOffset + (rand() - 0.5) * 0.004;
-
-    meta[mOff] = nx;
-    meta[mOff + 1] = ny;
-    meta[mOff + 2] = Math.exp(-d / (0.028 * MARK_RADIUS));
-    meta[mOff + 3] = 0.05 + 0.95 * Math.max(0, Math.min(1, (MARK_RADIUS - py) / (2 * MARK_RADIUS)));
-  };
-
-  for (let idx = 0; idx < count; idx++) {
-    const slot = idx % 25;
-    if (slot < 7) {
-      // 28%: Outer precision orbital ring
-      const uAngle = ((iRing * PHI_RECIP + rand() * 0.002) % 1 + 1) % 1;
-      const theta = uAngle * TAU;
-      const uRad = rand();
-      const isHalo = (iRing & 31) === 0;
-      const radius = isHalo
-        ? rIn - 0.010 * MARK_RADIUS + uRad * (ringSpan + 0.020 * MARK_RADIUS)
-        : rIn + uRad * ringSpan;
-      const phi = Math.max(0, Math.min(1, (radius - rIn) / ringSpan)) * Math.PI;
-      const cosT = Math.cos(theta);
-      const sinT = Math.sin(theta);
-
-      const pOff = idx * 3;
-      const mOff = idx * 4;
-      positions[pOff] = cosT * radius;
-      positions[pOff + 1] = sinT * radius;
-      positions[pOff + 2] = (isHalo ? 0.006 : 0.022) * Math.sin(phi) + (rand() - 0.5) * 0.004;
-
-      meta[mOff] = cosT;
-      meta[mOff + 1] = sinT;
-      meta[mOff + 2] = isHalo ? 0.52 : 0.92;
-      meta[mOff + 3] = -(0.02 + 0.96 * uAngle);
-      iRing = (iRing + 1) % Math.max(1, totalRing);
-    } else if (slot < 14) {
-      // 28%: Calligraphic bevel rim (14% upper, 14% lower)
-      if ((slot & 1) === 1) emitRim(idx, upper, iRimUpper++, totalRimUpper);
-      else emitRim(idx, lower, iRimLower++, totalRimLower);
-    } else {
-      // 44%: Sculpted 3D lenticular dome core (22% upper, 22% lower)
-      if ((slot & 1) === 0) emitCore(idx, upper, iCoreUpper++);
-      else emitCore(idx, lower, iCoreLower++);
-    }
+    const msOff = src * 4;
+    positions[pOff] = lattice.positions[sOff];
+    positions[pOff + 1] = lattice.positions[sOff + 1];
+    positions[pOff + 2] = lattice.positions[sOff + 2];
+    meta[mOff] = lattice.meta[msOff];
+    meta[mOff + 1] = lattice.meta[msOff + 1];
+    meta[mOff + 2] = -1.0;
+    meta[mOff + 3] = lattice.meta[msOff + 3];
   }
 
   return { positions, meta };
 }
 
-/** Flat 2D point pairs `(x, y, ...)` sampled continuously for lightweight SSR/SVG fallback. */
+/** Flat 2D seal point pairs `(x, y, ...)` sampled from the crisp lattice for SSR/SVG fallback. */
 export function getXianovaMarkPoints(count = 1400): Float32Array {
-  const { positions } = sampleXianovaMark(count);
-  const flat = new Float32Array(count * 2);
-  for (let i = 0; i < count; i++) {
-    flat[i * 2] = positions[i * 3];
-    flat[i * 2 + 1] = positions[i * 3 + 1];
+  const lattice = getPixelLattice();
+  const limit = Math.min(count, lattice.sealCells);
+  const flat = new Float32Array(limit * 2);
+  for (let i = 0; i < limit; i++) {
+    const src = Math.floor((i * lattice.sealCells) / limit);
+    flat[i * 2] = lattice.positions[src * 3];
+    flat[i * 2 + 1] = lattice.positions[src * 3 + 1];
   }
   return flat;
 }

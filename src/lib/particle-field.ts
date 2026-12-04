@@ -20,7 +20,7 @@ uniform vec3 u_weights;
 uniform vec4 u_layout, u_title;
 uniform vec2 u_size, u_pointer, u_tilt;
 uniform float u_hover;
-varying mediump float v_alpha, v_tone, v_signal;
+varying mediump float v_alpha, v_tone, v_signal, v_pixelMode;
 const float TAU = 6.283185307179586;
 
 mat3 turnX(float a) { float c=cos(a),s=sin(a); return mat3(1.,0.,0.,0.,c,s,0.,-s,c); }
@@ -71,8 +71,54 @@ void main() {
   vec3 ringNormal=vec3(cos(angle)*cos(phi),sin(angle)*cos(phi),sin(phi));
   vec3 ring=vec3(cos(angle),sin(angle),0.)+ringNormal*.26;
   float spatial=1.-u_weights.x;
-  vec3 markNormalLocal=normalize(vec3(a_markMeta.xy*.68,.73));
-  vec3 markPoint=a_mark+markNormalLocal*(.0035*sin(u_time*.95+abs(a_markMeta.w)*14.));
+  float isExtra=step(a_markMeta.z,-.5);
+  if (isExtra>.5 && u_weights.x>.995) {
+    gl_Position=vec4(2.,2.,2.,1.);
+    gl_PointSize=0.;
+    return;
+  }
+
+  float isRing=step(a_markMeta.w,0.);
+  float isAmbient=step(2.5,a_markMeta.w);
+  float isLower=step(1.,a_markMeta.w)*(1.-isAmbient);
+  float isUpper=(1.-isRing)*(1.-isLower)*(1.-isAmbient);
+  float edgeWeight=max(0.,a_markMeta.z);
+  float ambientRad=clamp(a_markMeta.w-3.,0.,1.);
+
+  float ringU=clamp((-a_markMeta.w-.02)/.96,0.,1.);
+  float ringArc=min(ringU,1.-ringU)*2.;
+  float ringAngle=ringU*TAU+u_time*.12;
+  float ringBreath=1.+.005*sin(ringAngle*3.-u_time*1.2);
+  mat3 ringSpin=turnZ(u_time*.08);
+  vec3 ringPos=vec3((ringSpin*a_mark).xy*ringBreath,a_mark.z);
+  vec3 ringNormLocal=normalize(vec3((ringSpin*vec3(a_markMeta.xy,0.)).xy*.68,.73));
+
+  float upperPos=clamp((a_markMeta.w-.05)/.90,0.,1.);
+  float lowerPos=clamp((a_markMeta.w-1.05)/.90,0.,1.);
+  float swirlPhase=u_time*1.05+a_mark.y*7.+a_grain.x*TAU;
+  float swirlAmp=.006*(1.-edgeWeight)*(isUpper+isLower);
+  vec3 bladeSwirl=vec3(vec2(-a_markMeta.y,a_markMeta.x)*sin(swirlPhase)*swirlAmp,.003*cos(swirlPhase)*(1.-edgeWeight));
+
+  // Opening Causal Genesis (0.0s - 4.15s): Ring -> Upper Human -> Waist -> Permanent Lower Humanoid
+  float ringGen=smoothstep(ringArc*.85,ringArc*.85+.28,u_time);
+  float ringLead=ringGen*(1.-ringGen)*4.;
+  float upperDelay=.75+upperPos*.85+a_grain.w*.22;
+  float upperGen=smoothstep(upperDelay,upperDelay+.52,u_time);
+
+  float lowerGenStart=2.05+lowerPos*.85+a_grain.w*.32;
+  float gGen=clamp((u_time-lowerGenStart)/.95,0.,1.);
+  float gEase=gGen*gGen*(3.-2.*gGen);
+  vec3 pUpperSrc=vec3(-a_mark.x,-a_mark.y,a_mark.z+.02);
+  vec3 pWaist=vec3(.04*sin(a_grain.x*TAU),0.,.085+.03*a_grain.y);
+  vec3 lowerGenPos=(1.-gEase)*(1.-gEase)*pUpperSrc+2.*(1.-gEase)*gEase*pWaist+gEase*gEase*a_mark;
+  float lowerVisibility=step(.002,gGen)*smoothstep(0.,.12,gGen);
+  float lowerGenFlight=sin(gEase*3.14159265);
+
+  vec3 lowerPosLocal=lowerGenPos+bladeSwirl*gEase;
+  vec3 upperPosLocal=a_mark+bladeSwirl;
+  vec3 markPoint=ringPos*isRing+upperPosLocal*isUpper+lowerPosLocal*isLower+a_mark*isAmbient;
+  vec3 bladeNormLocal=normalize(vec3(a_markMeta.xy*.68,.73));
+  vec3 markNormLocal=normalize(ringNormLocal*isRing+bladeNormLocal*(isUpper+isLower)+vec3(0.,0.,1.)*isAmbient);
   vec3 spatialPoint=ring*u_weights.y+ribbon*u_weights.z;
   vec3 spatialNormal=ringNormal*u_weights.y+ribbonNormal*u_weights.z;
   // A small subset of the existing buffer draws three different objects.
@@ -119,12 +165,22 @@ void main() {
   float spread=(1.-arrival)*(1.-arrival)*.65+u_scatter*u_scatter*.95;
   markPoint+=drift*(.18+.62*a_grain.w)*spread;
   spatialPoint+=drift*(.18+.62*a_grain.w)*spread+spatialNormal*(a_grain.z-.5)*.016*rim;
-  mat3 markRotation=turnX(.055*sin(u_time*.34)+u_tilt.y*1.55)
-    *turnY(-.13+.075*cos(u_time*.26)+u_tilt.x*1.95)*turnZ(.022*sin(u_time*.20));
+
+  float humanT=u_time*.60;
+  float robotT=(u_time-.55)*.60;
+  mat3 ambRot=turnX(.028*sin(u_time*.24)+u_tilt.y*.85)
+    *turnY(-.045+.035*cos(u_time*.20)+u_tilt.x*1.05);
+  mat3 ringRot=turnX(.048*sin(u_time*.32)+u_tilt.y*1.25)
+    *turnY(-.07+.055*cos(u_time*.26)+u_tilt.x*1.55)*turnZ(.02*sin(u_time*.20));
+  mat3 upperRot=turnX(.055*sin(humanT)+u_tilt.y*1.45)
+    *turnY(-.08+.085*cos(humanT*.78)+u_tilt.x*1.75)*turnZ(.028*sin(humanT*.56));
+  mat3 lowerRot=turnX(.050*sin(robotT)+u_tilt.y*1.35)
+    *turnY(-.08+.078*cos(robotT*.78)+u_tilt.x*1.65)*turnZ(-.022*sin(robotT*.56));
+  mat3 markRot=ringRot*isRing+upperRot*isUpper+lowerRot*isLower+ambRot*isAmbient;
   mat3 rotation=turnX(-.86+.06*sin(u_time*.09)+u_tilt.y)
     *turnY(.22+.10*sin(u_time*.06)+u_tilt.x)*turnZ(.72+.10*sin(u_time*.07));
-  vec3 markNormal=normalize(markRotation*markNormalLocal);
-  vec3 point=(markRotation*markPoint)*u_weights.x+(rotation*spatialPoint);
+  vec3 markNormal=normalize(markRot*markNormLocal);
+  vec3 point=(markRot*markPoint)*u_weights.x+(rotation*spatialPoint);
   vec3 normal=normalize(markNormal*u_weights.x+(rotation*spatialNormal));
   float cameraDepth=4.8-point.z;
   vec2 projected=point.xy*2.95/cameraDepth*vec2(1./u_layout.w,1.)*u_layout.z+u_layout.xy;
@@ -132,30 +188,44 @@ void main() {
 
   vec2 delta=pixel-u_pointer;
   float distance=length(delta);
-  float proximity=exp(-dot(delta,delta)/(128.*128.))*u_hover;
-  float wave=sin(distance*.055-u_time*1.7)*proximity;
-  pixel+=delta/max(distance,1.)*wave*3.2;
-  vec2 outside=abs(pixel-u_title.xy)-u_title.zw;
-  float headingDistance=length(max(outside,0.))+min(max(outside.x,outside.y),0.);
-  float clearText=mix(.06,1.,smoothstep(0.,155.,headingDistance));
-  float edgeFade=smoothstep(35.,145.,u_size.y-pixel.y)*smoothstep(30.,130.,pixel.y);
+  float proximity=exp(-dot(delta,delta)/(88.*88.))*u_hover;
+  float wave=sin(distance*.045-u_time*2.2)*proximity;
+  vec2 markCenterPx=(u_layout.xy*.5+.5)*u_size;
+  vec2 mirrorPtr=2.*markCenterPx-u_pointer;
+  vec2 mirrorDelta=pixel-mirrorPtr;
+  float mirrorDist=length(mirrorDelta);
+  float mirrorProx=exp(-dot(mirrorDelta,mirrorDelta)/(84.*84.))*u_hover*step(.01,u_weights.x);
+  float mirrorWave=sin(mirrorDist*.045-u_time*2.2+.35)*mirrorProx*.85;
+  float touchStrength=max(proximity,mirrorProx);
+  pixel+=delta/max(distance,1.)*wave*3.4+mirrorDelta/max(mirrorDist,1.)*mirrorWave*3.0;
+
+  float edgeFade=smoothstep(0.,28.,pixel.x)*smoothstep(0.,28.,u_size.x-pixel.x)
+    *smoothstep(0.,24.,pixel.y)*smoothstep(0.,24.,u_size.y-pixel.y);
   float facing=abs(dot(normal,normalize(vec3(-.32,.79,.52))));
   float grazing=pow(1.-facing,.85);
   float edgeProfile=exp(-pow(abs(across)/.96,8.));
   float softness=mix(.42,1.,smoothstep(0.,1.,cameraDepth/6.));
   float inkDensity=(.09+.53*grazing)*mix(1.,edgeProfile,u_weights.z);
+
   float markFacing=abs(dot(markNormal,normalize(vec3(-.36,.74,.56))));
-  float edgeWeight=a_markMeta.z;
-  float isRing=step(a_markMeta.w,0.);
-  float ringU=clamp((-a_markMeta.w-.02)/.96,0.,1.);
-  float orbPhase=ringU*TAU-u_time*(TAU/15.);
-  float twinArc=pow(max(0.,cos(orbPhase)),10.)*.76+pow(max(0.,-cos(orbPhase)),12.)*.44;
-  float bladeWave=pow(.5+.5*cos((a_markMeta.w-u_time*.11)*TAU),6.);
-  float markDensity=mix(.15+.11*(1.-markFacing),.33+.07*(1.-markFacing),edgeWeight)*(1.+.22*twinArc*isRing);
-  float markTone=mix(.66*smoothstep(.05,.95,markFacing),.08+.14*smoothstep(.2,.95,markFacing),edgeWeight);
+  float orbPhase=ringAngle-u_time*(TAU/10.);
+  float twinArc=pow(max(1e-4,cos(orbPhase)),10.)*.82+pow(max(1e-4,-cos(orbPhase)),12.)*.46;
+
+  float upperDensity=mix(.48+.14*(1.-markFacing),.78,edgeWeight)*upperGen;
+  float lowerDensity=mix(.48+.14*(1.-markFacing),.78,edgeWeight)*lowerVisibility*(1.+.32*lowerGenFlight);
+  float ringDensity=.76*ringGen*(1.+.24*twinArc+.38*ringLead);
+  float ambGen=smoothstep(.15,1.35,u_time);
+  float ambFalloff=1.-smoothstep(.35,1.,ambientRad);
+  float ambRest=.065*ambFalloff;
+  float ambDensity=(ambRest+(.44*proximity+.38*mirrorProx)*ambFalloff)*ambGen;
+  float markDensity=(ringDensity*isRing+upperDensity*isUpper+lowerDensity*isLower+ambDensity*isAmbient)*(1.+.22*touchStrength);
+
+  float bladeTone=mix(.54*smoothstep(.05,.95,markFacing),.08+.12*smoothstep(.2,.95,markFacing),edgeWeight);
+  float markTone=bladeTone*(1.-isAmbient)+.24*isAmbient;
   float pointerLift=max(0.,wave)*.035;
-  v_alpha=mix(markDensity,inkDensity,spatial)*softness*clearText*edgeFade*arrival
-    *(1.-smoothstep(.2,1.,u_scatter))*u_density*1.6;
+  float spatialAlpha=inkDensity*softness*edgeFade*arrival*(1.-smoothstep(.2,1.,u_scatter))*u_density*1.75;
+  float markAlpha=markDensity*edgeFade*(1.-smoothstep(.2,1.,u_scatter));
+  v_alpha=mix(markAlpha,spatialAlpha,spatial)*(1.-isExtra*u_weights.x);
   v_tone=mix(markTone,.8*smoothstep(.08,.95,facing),spatial);
   float carrier=smoothstep(.89,.998,cos(angle-(.70+TAU*progress)))*transfer;
   float relationLane=exp(-across*across/.18);
@@ -164,24 +234,32 @@ void main() {
   float objectClearance=max(source,max(targetA,targetB))*exp(-across*across/.16);
   v_alpha*=1.-objectClearance*.68*u_weights.z;
   float spatialSignal=(aggregation*pattern*.30+carrier*relationLane*.58+pointerLift)*u_weights.z;
-  float markSignal=mix(bladeWave*.38*(.35+.65*edgeWeight),min(.74,twinArc),isRing)+max(0.,wave)*.42;
-  v_signal=clamp(mix(markSignal,spatialSignal,spatial),0.,.74);
+  float ringFlowSignal=isRing*max(min(.84,twinArc),ringLead*.90);
+  float upperFlowSignal=isUpper*(upperGen*(1.-upperGen)*.95);
+  float lowerFlowSignal=isLower*(lowerGenFlight*.88);
+  float hoverSignal=max(proximity*.88,mirrorProx*.82);
+  float markSignal=ringFlowSignal+upperFlowSignal+lowerFlowSignal+hoverSignal;
+  v_signal=clamp(mix(markSignal,spatialSignal,spatial),0.,.94);
   float anchor=step(.021,a_grain.x);
   float axis=step(.017,a_grain.x);
   float trace=smoothstep(a_surface.x-.08,a_surface.x+.08,.25+.75*semanticActivation);
   float featureAlpha=mix(.24,.64,anchor)*(.24+.76*semanticActivation)*mix(trace,1.,axis);
   featureAlpha=mix(featureAlpha,.24*semanticActivation,route);
-  featureAlpha*=clearText*edgeFade*arrival*(1.-smoothstep(.2,1.,u_scatter));
+  featureAlpha*=edgeFade*arrival*(1.-smoothstep(.2,1.,u_scatter));
   v_alpha=mix(v_alpha,featureAlpha,semantic);
   v_tone=mix(v_tone,.24,semantic);
   v_signal=mix(v_signal,mix(.30,.92,axis)*(.4+.6*semanticActivation),semantic);
 
-  // Subpixel energy compensation: fine grains do not become opaque square pixels
-  // on 1x displays. Quality reduction raises density slightly, never grain size.
-  float cssDiameter=mix(.60,1.04,a_grain.y*a_grain.y)*clamp(4.8/cameraDepth,.86,1.12);
+  float basePx=clamp(u_size.y/162.,3.0,5.8);
+  float sealPx=basePx*(.94+.14*edgeWeight)*(1.+.18*touchStrength);
+  float ambPx=basePx*mix(.42,1.02,clamp(proximity+mirrorProx*.85,0.,1.));
+  float pixelDiam=sealPx*(1.-isAmbient)+ambPx*isAmbient;
+  float spatialDiam=mix(.60,1.04,a_grain.y*a_grain.y)*clamp(4.8/cameraDepth,.86,1.12);
+  float cssDiameter=mix(pixelDiam,spatialDiam,spatial);
   float physicalDiameter=cssDiameter*u_dpr;
-  v_alpha*=min(1.,physicalDiameter*physicalDiameter);
-  v_alpha=min(.85,v_alpha);
+  v_alpha*=mix(1.,min(1.,physicalDiameter*physicalDiameter),spatial);
+  v_alpha=min(.92,v_alpha);
+  v_pixelMode=u_weights.x;
   gl_Position=vec4(pixel/u_size*2.-1.,0.,1.);
   gl_PointSize=max(1.,physicalDiameter);
 }
@@ -189,12 +267,15 @@ void main() {
 
 const FRAGMENT = `
 precision mediump float;
-varying mediump float v_alpha, v_tone, v_signal;
+varying mediump float v_alpha, v_tone, v_signal, v_pixelMode;
 void main() {
   vec2 q=gl_PointCoord*2.-1.;
   float r2=dot(q,q);
-  if(r2>1.) discard;
-  float optical=exp(-1.6*r2)*(1.-smoothstep(.35,1.,r2));
+  vec2 ad=abs(q);
+  float squareMask=1.-smoothstep(.78,.98,max(ad.x,ad.y));
+  float roundMask=r2<=1. ? exp(-1.6*r2)*(1.-smoothstep(.35,1.,r2)) : 0.;
+  float optical=mix(roundMask,squareMask,v_pixelMode);
+  if(optical<.01) discard;
   float alpha=v_alpha*optical;
   vec3 graphite=vec3(.11,.17,.21), silver=vec3(.73,.78,.82);
   vec3 pigment=mix(mix(graphite,silver,v_tone),vec3(.11,.40,.47),v_signal);
@@ -205,7 +286,13 @@ void main() {
 const clamp = (n: number, low: number, high: number) => Math.max(low, Math.min(high, n));
 const STRIDE = 13 * 4;
 
-export function createParticleField(canvas: HTMLCanvasElement): ParticleField | null {
+export type ParticleFieldOptions = {
+  shape?: ParticleShape;
+  animated?: boolean;
+  prefersStatic?: boolean;
+};
+
+export function createParticleField(canvas: HTMLCanvasElement, initial?: ParticleFieldOptions): ParticleField | null {
   const gl = canvas.getContext("webgl", { alpha: true, antialias: false, depth: false, premultipliedAlpha: true, powerPreference: "low-power" });
   if (!gl) return null;
   const compile = (kind: number, source: string) => {
@@ -237,7 +324,7 @@ export function createParticleField(canvas: HTMLCanvasElement): ParticleField | 
     throw new Error(reason || "Particle program linking failed");
   }
 
-  const capacity = Math.round(clamp(Math.max(innerWidth * innerHeight, (window.screen?.width || 0) * (window.screen?.height || 0) * .55) * .72, 180000, 800000));
+  const capacity = Math.round(clamp(Math.max(innerWidth * innerHeight, (window.screen?.width || 0) * (window.screen?.height || 0) * .4) * .22, 90000, 140000));
   const points = new Float32Array(capacity * 13);
   const { positions: markPos, meta: markMeta } = sampleXianovaMark(capacity);
   let seed = 46297;
@@ -287,11 +374,12 @@ export function createParticleField(canvas: HTMLCanvasElement): ParticleField | 
   let quality = 1, slowFrames = 0, sampleFrames = 0;
   let titleRight = 0, titleTop = 0, copyBottom = 0;
   let titleZone = [0, 0, 0, 0];
-  let disposed = false, animated = false, visible = true;
-  let frame = 0, previous = 0, time = 0, revealAge = 2;
-  let hasPlayed = false, scatter = 0;
-  let shape: ParticleShape = 0;
-  const weights = [1, 0, 0];
+  const prefersStatic = Boolean(initial?.prefersStatic);
+  let disposed = false, animated = Boolean(initial?.animated), visible = true;
+  let frame = 0, previous = 0, time = prefersStatic ? 4.6 : 0, revealAge = 1.9;
+  let hasPlayed = animated, scatter = 0;
+  let shape: ParticleShape = initial?.shape ?? 0;
+  const weights = [shape === 0 ? 1 : 0, shape === 1 ? 1 : 0, shape === 2 ? 1 : 0];
   let pointerX = -9999, pointerY = -9999, hover = 0, hoverTarget = 0;
   let tiltX = 0, tiltY = 0, targetTiltX = 0, targetTiltY = 0;
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -302,28 +390,23 @@ export function createParticleField(canvas: HTMLCanvasElement): ParticleField | 
 
   const draw = () => {
     if (disposed || gl.isContextLost()) return;
-    const compact = width <= 1023;
+    const compact = width <= 767;
+    const tablet = !compact && width <= 1023;
     const aspect = width / height;
-    const virtualHeight = Math.min(height, width * .5);
-    const free = Math.max(.42, 1 - titleRight / width);
-    let scale = clamp(Math.min(free * 2.2, 1.32) * Math.pow(Math.min(width / virtualHeight / 1.6, 1), .3), .6, 1.32) * virtualHeight / height;
-    let centreX = 1 - free - .06;
-    let centreY = 0;
-    if (compact) {
-      const below = height - copyBottom - 40, above = titleTop - 108;
-      const aboveTitle = width <= 767 || aspect <= 1 || above > below;
-      const top = aboveTitle ? 100 : copyBottom + 12;
-      const bottom = aboveTitle ? titleTop - 20 : height - 24;
-      scale = clamp(Math.min((bottom - top) / (.58 * height), width * 1.02 / (.93 * height)), .22, 1.3);
-      centreX = .12;
-      centreY = 1 - (top + bottom) / height;
-    }
-    scale *= 1 + .009 * Math.sin(time * .23);
+    const markScale = compact
+      ? clamp(aspect * 1.18, 0.46, 0.64)
+      : tablet
+        ? clamp(Math.min(aspect / 1.24, 0.96), 0.64, 0.96)
+        : clamp(Math.min(aspect / 1.18, 1.30), 0.72, 1.30);
+    const spatialScale = markScale * 0.84;
+    const scale = (markScale * weights[0] + spatialScale * (1 - weights[0])) * (1 + .005 * Math.sin(time * .23));
+    const centreX = compact ? 0 : tablet ? 0.32 : 0.36;
+    const centreY = compact ? -0.09 : -0.02;
     gl.uniform1f(uniforms.time, time);
     gl.uniform1f(uniforms.dpr, dpr);
     gl.uniform1f(uniforms.density, clamp(wanted / activeCount, 1, 1.6));
-    gl.uniform1f(uniforms.reveal, hasPlayed ? Math.min(1, revealAge / 1.9) : 1);
-    gl.uniform1f(uniforms.scatter, hasPlayed ? scatter : 0);
+    gl.uniform1f(uniforms.reveal, Math.min(1, revealAge / 1.9));
+    gl.uniform1f(uniforms.scatter, scatter);
     gl.uniform3f(uniforms.weights, weights[0], weights[1], weights[2]);
     gl.uniform4f(uniforms.layout, centreX, centreY, scale, aspect);
     gl.uniform4f(uniforms.title, titleZone[0], titleZone[1], titleZone[2], titleZone[3]);
@@ -339,8 +422,8 @@ export function createParticleField(canvas: HTMLCanvasElement): ParticleField | 
   const tick = (now: number) => {
     frame = 0;
     if (!running()) return;
-    const elapsed = previous ? now - previous : 33.34;
-    if (elapsed >= 32) {
+    const elapsed = previous ? now - previous : 16.67;
+    if (elapsed >= 15) {
       const dt = Math.min(elapsed / 1000, .1);
       const easing = 1 - Math.exp(-dt * 4.5);
       time += dt;
@@ -350,11 +433,11 @@ export function createParticleField(canvas: HTMLCanvasElement): ParticleField | 
       tiltY += (targetTiltY - tiltY) * easing * .5;
       for (let i = 0; i < 3; i++) weights[i] += ((shape === i ? 1 : 0) - weights[i]) * easing;
       draw();
-      if (previous && elapsed > 50 && elapsed < 250) slowFrames++;
-      if (++sampleFrames === 60) {
-        if (slowFrames > 20 && quality > .36) {
+      if (previous && elapsed > 30 && elapsed < 250) slowFrames++;
+      if (++sampleFrames === 90) {
+        if (slowFrames > 25 && quality > .36) {
           quality = Math.max(.36, quality * .8);
-          activeCount = Math.round(clamp(wanted, 90000, capacity) * quality);
+          activeCount = Math.round(clamp(wanted, 65000, capacity) * quality);
           canvas.dataset.particles = String(activeCount);
         }
         sampleFrames = slowFrames = 0;
@@ -387,8 +470,8 @@ export function createParticleField(canvas: HTMLCanvasElement): ParticleField | 
       copyBottom = (copy?.getBoundingClientRect().bottom ?? title.bottom) - rect.top;
       titleZone = [title.left - rect.left + title.width / 2, height - (title.top - rect.top + title.height / 2), title.width / 2, title.height / 2];
     }
-    wanted = width * (width <= 1023 ? height : Math.min(height, width * .5)) * .72;
-    activeCount = Math.round(clamp(wanted, 90000, capacity) * quality);
+    wanted = width * height * .22;
+    activeCount = Math.round(clamp(wanted, 65000, capacity) * quality);
     canvas.dataset.particles = String(activeCount);
     dpr = Math.min(devicePixelRatio || 1, 2, Math.sqrt(4000000 / (width * height)));
     canvas.width = Math.round(width * dpr);
@@ -400,13 +483,16 @@ export function createParticleField(canvas: HTMLCanvasElement): ParticleField | 
   const move = (event: PointerEvent) => {
     if (!animated || event.pointerType !== "mouse") return;
     const rect = canvas.getBoundingClientRect();
-    pointerX = event.clientX - rect.left;
-    pointerY = event.clientY - rect.top;
-    hoverTarget = 1;
+    const lx = event.clientX - rect.left;
+    const ly = event.clientY - rect.top;
+    const inHero = ly >= 0 && ly <= rect.height;
+    pointerX = lx;
+    pointerY = ly;
+    hoverTarget = inHero ? 1 : 0;
     targetTiltX = (event.clientX / innerWidth - .5) * .12;
     targetTiltY = (event.clientY / innerHeight - .5) * .08;
     clearTimeout(idleTimer);
-    idleTimer = setTimeout(leave, 1200);
+    if (inHero) idleTimer = setTimeout(leave, 2200);
   };
   const scroll = () => {
     if (!hero) return;
@@ -435,14 +521,17 @@ export function createParticleField(canvas: HTMLCanvasElement): ParticleField | 
       if (!animated) { weights.forEach((_, i) => { weights[i] = i === next ? 1 : 0; }); draw(); }
     },
     setAnimated(value) {
-      if (value && !hasPlayed) { hasPlayed = true; revealAge = 0; }
+      if (value) hasPlayed = true;
       animated = value;
       if (!value) {
         clearTimeout(idleTimer);
         hoverTarget = 0;
-        // A compact viewport may pause before the first reveal frame. Commit a
-        // visible static sculpture instead of freezing a transparent first frame.
-        if (!hasPlayed || revealAge < 1.9) { revealAge = 1.9; draw(); }
+        // Commit the complete mark when paused mid-genesis or under reduced-motion.
+        if (hasPlayed || prefersStatic) {
+          if (time < 4.2) time = 4.6;
+          if (revealAge < 1.9) revealAge = 1.9;
+          draw();
+        }
       }
       sync();
     },
