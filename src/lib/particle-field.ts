@@ -369,10 +369,8 @@ export function createParticleField(canvas: HTMLCanvasElement, initial?: Particl
 
   const hero = canvas.closest("section");
   const heading = hero?.querySelector("h1");
-  const copy = heading?.parentElement;
   let width = 1, height = 1, dpr = 1, wanted = capacity, activeCount = capacity;
   let quality = 1, slowFrames = 0, sampleFrames = 0;
-  let titleRight = 0, titleTop = 0, copyBottom = 0;
   let titleZone = [0, 0, 0, 0];
   const prefersStatic = Boolean(initial?.prefersStatic);
   let disposed = false, animated = Boolean(initial?.animated), visible = true;
@@ -465,9 +463,6 @@ export function createParticleField(canvas: HTMLCanvasElement, initial?: Particl
     if (!wasNarrow && width <= 1023) { hover = hoverTarget = 0; tiltX = tiltY = targetTiltX = targetTiltY = 0; }
     const title = heading?.getBoundingClientRect();
     if (title) {
-      titleRight = title.right - rect.left;
-      titleTop = title.top - rect.top;
-      copyBottom = (copy?.getBoundingClientRect().bottom ?? title.bottom) - rect.top;
       titleZone = [title.left - rect.left + title.width / 2, height - (title.top - rect.top + title.height / 2), title.width / 2, title.height / 2];
     }
     wanted = width * height * .22;
