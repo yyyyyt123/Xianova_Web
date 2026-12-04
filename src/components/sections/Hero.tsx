@@ -81,21 +81,6 @@ export function Hero() {
               </Link>
             </div>
           </div>
-
-          <nav className="particle-hero-index particle-arrive" aria-label={p("exploration")}>
-            <Link href="/cross-embodiment" className="particle-index-row">
-              <span className="particle-index-num">01</span>
-              <span className="particle-index-name">SparkUMR</span>
-              <span className="particle-index-desc">{p("indexEmbodiment")}</span>
-              <span className="particle-index-arrow" aria-hidden="true">↗</span>
-            </Link>
-            <Link href="/cross-scene" className="particle-index-row">
-              <span className="particle-index-num">02</span>
-              <span className="particle-index-name">ORGA</span>
-              <span className="particle-index-desc">{p("indexScene")}</span>
-              <span className="particle-index-arrow" aria-hidden="true">↗</span>
-            </Link>
-          </nav>
         </div>
 
         <div className="particle-hero-bottom">

@@ -95,8 +95,6 @@
       "关系泛化"
     ],
     "bottomNote": "理解结构 · 迁移操作",
-    "indexEmbodiment": "跨本体重定向",
-    "indexScene": "跨场景泛化",
     "pause": "暂停动效",
     "play": "播放动效",
     "fallback": "当前设备以静态图形展示"

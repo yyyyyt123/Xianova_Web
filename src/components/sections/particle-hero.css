@@ -73,40 +73,6 @@ html:lang(en) .particle-title { max-width: min(100%, 14ch); }
   background: var(--site-ink); border-color: var(--site-ink);
 }
 
-.particle-hero-index {
-  width: min(100%, 420px);
-  pointer-events: auto;
-}
-.particle-index-row {
-  display: grid; grid-template-columns: 28px 92px minmax(0, 1fr) auto;
-  align-items: center; gap: 12px; min-height: 46px;
-  border-top: 1px solid var(--site-rule);
-  text-decoration: none;
-  transition: color .2s, border-color .2s;
-}
-.particle-index-row:last-child { border-bottom: 1px solid var(--site-rule); }
-.particle-index-num {
-  font-family: var(--font-mono), ui-monospace, monospace;
-  font-size: 11px; color: var(--text-tertiary); font-variant-numeric: tabular-nums;
-  transition: color .2s;
-}
-.particle-index-name {
-  font-size: 13px; font-weight: 600; letter-spacing: .02em; color: var(--site-ink);
-  transition: color .2s;
-}
-.particle-index-desc {
-  font-size: 13px; color: var(--text-secondary);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.particle-index-arrow {
-  font-size: 12px; color: var(--text-tertiary);
-  transition: color .2s, transform .2s;
-}
-.particle-index-row:hover .particle-index-num,
-.particle-index-row:hover .particle-index-name,
-.particle-index-row:hover .particle-index-arrow { color: var(--site-accent); }
-.particle-index-row:hover .particle-index-arrow { transform: translate(2px, -2px); }
-
 .particle-hero-bottom {
   position: relative; z-index: 4; min-height: 44px;
   display: flex; align-items: center; justify-content: space-between; gap: 24px;
@@ -141,14 +107,12 @@ html:lang(en) .particle-title { max-width: min(100%, 14ch); }
 @media (max-width: 767px) {
   .particle-hero { min-height: 680px; }
   .particle-hero-inner { width: calc(100% - 36px); padding: 88px 0 max(16px, env(safe-area-inset-bottom)); }
-  .particle-hero-left { margin: 0; flex: 1; max-width: 100%; justify-content: space-between; gap: 16px; padding-bottom: 10px; }
+  .particle-hero-left { margin: 0; flex: 1; max-width: 100%; justify-content: flex-start; gap: 16px; padding-bottom: 10px; }
   .particle-hero-copy { max-width: 100%; }
   .particle-title { font-size: clamp(32px, 8.6vw, 42px); line-height: 1.1; }
   .particle-capability-definition { margin-top: 10px; font-size: 14px; }
   .particle-hero-actions { margin-top: 12px; gap: 8px; }
   .particle-hero-action { font-size: 13px; min-height: 40px; padding-inline: 14px; }
-  .particle-hero-index { width: 100%; }
-  .particle-index-row { grid-template-columns: 24px 82px minmax(0, 1fr) auto; gap: 8px; min-height: 42px; }
 }
 @media (prefers-reduced-motion: reduce) {
   html:has(.particle-hero) { scroll-behavior: auto; }
