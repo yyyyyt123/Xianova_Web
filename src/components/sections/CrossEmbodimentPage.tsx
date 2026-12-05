@@ -21,14 +21,17 @@ export async function CrossEmbodimentPage() {
             title={page("shelfTitle")}
             description={page("shelfDescription")}
             modes={{
-              ego: page("modeEgo"),
+              dual: page("modeDual"),
+              first: page("modeFirst"),
               third: page("modeThird"),
-              triple: page("modeTriple"),
             }}
             labels={{
               human: page("labelHuman"),
-              ego: page("labelEgo"),
-              third: page("labelThird"),
+              robot: page("labelRobot"),
+              humanFirst: page("labelHumanFirst"),
+              humanThird: page("labelHumanThird"),
+              robotFirst: page("labelRobotFirst"),
+              robotThird: page("labelRobotThird"),
             }}
             modeGroupLabel={page("modeGroupLabel")}
             timelineLabel={page("timelineLabel")}

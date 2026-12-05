@@ -4,40 +4,50 @@ import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } f
 import { useTranslations } from "next-intl";
 import { TRANSFER_MEDIA_ORIGIN } from "@/lib/transfer-demos";
 
-export type ComparisonMode = "ego" | "third" | "triple";
+// Flip to `true` once `videos/technology/shelf-picking-human-third.mp4` and poster are on OSS.
+const HAS_HUMAN_THIRD_VIEW = false;
+
+export type ComparisonMode = "dual" | "first" | "third";
 
 export type SyncedComparisonProps = {
   title: string;
   description: string;
   modes: {
-    ego: string;
+    dual: string;
+    first: string;
     third: string;
-    triple: string;
   };
   labels: {
     human: string;
-    ego: string;
-    third: string;
+    robot: string;
+    humanFirst: string;
+    humanThird: string;
+    robotFirst: string;
+    robotThird: string;
   };
   modeGroupLabel: string;
   timelineLabel: string;
   speedLabel: string;
 };
 
-const MODE_ORDER: readonly ComparisonMode[] = ["ego", "third", "triple"];
+const MODE_ORDER: readonly ComparisonMode[] = ["dual", "first", "third"];
 const SPEEDS = [0.5, 1, 1.5] as const;
 const DURATION_FALLBACK = 22.433;
 
 const STREAM_MEDIA = {
-  human: {
+  humanFirst: {
     src: `${TRANSFER_MEDIA_ORIGIN}/videos/technology/shelf-picking-human.mp4`,
     poster: `${TRANSFER_MEDIA_ORIGIN}/images/technology/shelf-picking-human.webp`,
   },
-  ego: {
+  humanThird: {
+    src: `${TRANSFER_MEDIA_ORIGIN}/videos/technology/shelf-picking-human-third.mp4`,
+    poster: `${TRANSFER_MEDIA_ORIGIN}/images/technology/shelf-picking-human-third.webp`,
+  },
+  robotFirst: {
     src: `${TRANSFER_MEDIA_ORIGIN}/videos/technology/shelf-picking-ego.mp4`,
     poster: `${TRANSFER_MEDIA_ORIGIN}/images/technology/shelf-picking-ego.webp`,
   },
-  third: {
+  robotThird: {
     src: `${TRANSFER_MEDIA_ORIGIN}/videos/technology/shelf-picking-third.mp4`,
     poster: `${TRANSFER_MEDIA_ORIGIN}/images/technology/shelf-picking-third.webp`,
   },
@@ -50,7 +60,7 @@ function formatClock(seconds: number): string {
   return `${mins}:${secs}`;
 }
 
-/** Frame-synchronized multi-view comparison player for independent video streams. */
+/** Frame-synchronized comparison player supporting single-view (2 panes) and dual-view (2x2) matrices. */
 export function SyncedComparisonPlayer({
   title,
   description,
@@ -64,16 +74,15 @@ export function SyncedComparisonPlayer({
   const transfer = useTranslations("transfer");
   const id = useId();
   const rootRef = useRef<HTMLDivElement>(null);
-  const humanRef = useRef<HTMLVideoElement>(null);
-  const egoRef = useRef<HTMLVideoElement>(null);
-  const thirdRef = useRef<HTMLVideoElement>(null);
+  const humanFirstRef = useRef<HTMLVideoElement>(null);
+  const humanThirdRef = useRef<HTMLVideoElement>(null);
+  const robotFirstRef = useRef<HTMLVideoElement>(null);
+  const robotThirdRef = useRef<HTMLVideoElement>(null);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const rafRef = useRef(0);
-  const playingRef = useRef(false);
-  const speedRef = useRef<number>(1);
-  const modeRef = useRef<ComparisonMode>("ego");
 
-  const [mode, setMode] = useState<ComparisonMode>("ego");
+  const initialMode: ComparisonMode = HAS_HUMAN_THIRD_VIEW ? "dual" : "first";
+  const [mode, setMode] = useState<ComparisonMode>(initialMode);
   const [started, setStarted] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<number>(1);
@@ -81,22 +90,46 @@ export function SyncedComparisonPlayer({
   const [duration, setDuration] = useState(DURATION_FALLBACK);
   const [failed, setFailed] = useState(false);
 
+  const playingRef = useRef(false);
+  const speedRef = useRef<number>(1);
+  const modeRef = useRef<ComparisonMode>(initialMode);
+
   playingRef.current = playing;
   speedRef.current = speed;
   modeRef.current = mode;
 
-  const getActiveFollowers = useCallback((targetMode: ComparisonMode): HTMLVideoElement[] => {
-    const out: HTMLVideoElement[] = [];
-    if ((targetMode === "ego" || targetMode === "triple") && egoRef.current) out.push(egoRef.current);
-    if ((targetMode === "third" || targetMode === "triple") && thirdRef.current) out.push(thirdRef.current);
-    return out;
+  const getActiveMaster = useCallback((targetMode: ComparisonMode): HTMLVideoElement | null => {
+    if (HAS_HUMAN_THIRD_VIEW && targetMode === "third") return humanThirdRef.current;
+    return humanFirstRef.current;
   }, []);
 
   const getAllVideos = useCallback((): HTMLVideoElement[] => {
-    return [humanRef.current, egoRef.current, thirdRef.current].filter(
-      (el): el is HTMLVideoElement => Boolean(el)
-    );
+    return [
+      humanFirstRef.current,
+      humanThirdRef.current,
+      robotFirstRef.current,
+      robotThirdRef.current,
+    ].filter((el): el is HTMLVideoElement => Boolean(el));
   }, []);
+
+  const getActiveStreams = useCallback((targetMode: ComparisonMode): HTMLVideoElement[] => {
+    if (!HAS_HUMAN_THIRD_VIEW) {
+      return [humanFirstRef.current, robotFirstRef.current].filter(
+        (el): el is HTMLVideoElement => Boolean(el)
+      );
+    }
+    if (targetMode === "first") {
+      return [humanFirstRef.current, robotFirstRef.current].filter(
+        (el): el is HTMLVideoElement => Boolean(el)
+      );
+    }
+    if (targetMode === "third") {
+      return [humanThirdRef.current, robotThirdRef.current].filter(
+        (el): el is HTMLVideoElement => Boolean(el)
+      );
+    }
+    return getAllVideos();
+  }, [getAllVideos]);
 
   const stopSyncLoop = useCallback(() => {
     if (rafRef.current) {
@@ -112,47 +145,37 @@ export function SyncedComparisonPlayer({
     for (const el of getAllVideos()) el.pause();
   }, [getAllVideos, stopSyncLoop]);
 
-  const syncFollowersToMaster = useCallback(
+  const syncActiveToMaster = useCallback(
     (targetMode: ComparisonMode, ensurePlay: boolean) => {
-      const master = humanRef.current;
+      const master = getActiveMaster(targetMode);
       if (!master) return;
       const t = master.currentTime;
       const rate = speedRef.current;
-      const showEgo = targetMode === "ego" || targetMode === "triple";
-      const showThird = targetMode === "third" || targetMode === "triple";
+      const activeSet = new Set(getActiveStreams(targetMode));
 
-      if (egoRef.current) {
-        if (showEgo) {
-          egoRef.current.playbackRate = rate;
-          if (Math.abs(egoRef.current.currentTime - t) > 0.09) egoRef.current.currentTime = t;
-          if (ensurePlay && egoRef.current.paused) void egoRef.current.play().catch(() => {});
+      for (const el of getAllVideos()) {
+        if (activeSet.has(el)) {
+          el.playbackRate = rate;
+          if (el !== master && Math.abs(el.currentTime - t) > 0.09) el.currentTime = t;
+          if (ensurePlay && el.paused) void el.play().catch(() => {});
         } else {
-          egoRef.current.pause();
-        }
-      }
-      if (thirdRef.current) {
-        if (showThird) {
-          thirdRef.current.playbackRate = rate;
-          if (Math.abs(thirdRef.current.currentTime - t) > 0.09) thirdRef.current.currentTime = t;
-          if (ensurePlay && thirdRef.current.paused) void thirdRef.current.play().catch(() => {});
-        } else {
-          thirdRef.current.pause();
+          el.pause();
         }
       }
     },
-    []
+    [getActiveMaster, getActiveStreams, getAllVideos]
   );
 
   const startSyncLoop = useCallback(() => {
     stopSyncLoop();
     const step = () => {
-      const master = humanRef.current;
+      const master = getActiveMaster(modeRef.current);
       if (!master || !playingRef.current) {
         rafRef.current = 0;
         return;
       }
       setPosition(master.currentTime);
-      syncFollowersToMaster(modeRef.current, true);
+      syncActiveToMaster(modeRef.current, true);
       if (master.ended) {
         pauseAll();
         return;
@@ -160,18 +183,19 @@ export function SyncedComparisonPlayer({
       rafRef.current = requestAnimationFrame(step);
     };
     rafRef.current = requestAnimationFrame(step);
-  }, [pauseAll, stopSyncLoop, syncFollowersToMaster]);
+  }, [getActiveMaster, pauseAll, stopSyncLoop, syncActiveToMaster]);
 
   const startPlayback = useCallback(async () => {
-    const master = humanRef.current;
+    const activeMode = modeRef.current;
+    const master = getActiveMaster(activeMode);
     if (!master) return;
     setFailed(false);
     if (master.ended) {
       master.currentTime = 0;
       setPosition(0);
     }
-    const followers = getActiveFollowers(modeRef.current);
-    for (const el of [master, ...followers]) {
+    const streams = getActiveStreams(activeMode);
+    for (const el of streams) {
       el.playbackRate = speedRef.current;
       if (el !== master && Math.abs(el.currentTime - master.currentTime) > 0.09) {
         el.currentTime = master.currentTime;
@@ -180,7 +204,7 @@ export function SyncedComparisonPlayer({
     try {
       await Promise.all([
         master.play(),
-        ...followers.map(el => el.play().catch(() => {})),
+        ...streams.filter(el => el !== master).map(el => el.play().catch(() => {})),
       ]);
       setStarted(true);
       playingRef.current = true;
@@ -192,14 +216,11 @@ export function SyncedComparisonPlayer({
         pauseAll();
       }
     }
-  }, [getActiveFollowers, pauseAll, startSyncLoop]);
+  }, [getActiveMaster, getActiveStreams, pauseAll, startSyncLoop]);
 
   const togglePlay = useCallback(() => {
-    if (playingRef.current) {
-      pauseAll();
-    } else {
-      void startPlayback();
-    }
+    if (playingRef.current) pauseAll();
+    else void startPlayback();
   }, [pauseAll, startPlayback]);
 
   const seekTo = useCallback(
@@ -222,12 +243,16 @@ export function SyncedComparisonPlayer({
 
   const switchMode = useCallback(
     (nextMode: ComparisonMode) => {
-      if (nextMode === modeRef.current) return;
+      if (!HAS_HUMAN_THIRD_VIEW || nextMode === modeRef.current) return;
+      const prevMaster = getActiveMaster(modeRef.current);
+      const t = prevMaster?.currentTime ?? position;
       modeRef.current = nextMode;
       setMode(nextMode);
-      syncFollowersToMaster(nextMode, playingRef.current);
+      const nextMaster = getActiveMaster(nextMode);
+      if (nextMaster && Math.abs(nextMaster.currentTime - t) > 0.05) nextMaster.currentTime = t;
+      syncActiveToMaster(nextMode, playingRef.current);
     },
-    [syncFollowersToMaster]
+    [getActiveMaster, position, syncActiveToMaster]
   );
 
   const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
@@ -263,47 +288,53 @@ export function SyncedComparisonPlayer({
     };
   }, [pauseAll, stopSyncLoop]);
 
+  const humanFirstLabel = HAS_HUMAN_THIRD_VIEW ? labels.humanFirst : labels.human;
+  const robotFirstLabel = HAS_HUMAN_THIRD_VIEW ? labels.robotFirst : labels.robot;
+
   return (
     <div className="synced-comparison" ref={rootRef}>
-      <div className="demo-tabs" role="tablist" aria-label={modeGroupLabel}>
-        {MODE_ORDER.map((item, i) => (
-          <button
-            key={item}
-            ref={el => { tabRefs.current[i] = el; }}
-            type="button"
-            role="tab"
-            id={`${id}-mode-${item}`}
-            aria-controls={`${id}-stage`}
-            aria-selected={mode === item}
-            tabIndex={mode === item ? 0 : -1}
-            onClick={() => switchMode(item)}
-            onKeyDown={event => handleTabKeyDown(event, i)}
-          >
-            {modes[item]}
-          </button>
-        ))}
-      </div>
+      {HAS_HUMAN_THIRD_VIEW && (
+        <div className="demo-tabs" role="tablist" aria-label={modeGroupLabel}>
+          {MODE_ORDER.map((item, i) => (
+            <button
+              key={item}
+              ref={el => { tabRefs.current[i] = el; }}
+              type="button"
+              role="tab"
+              id={`${id}-mode-${item}`}
+              aria-controls={`${id}-stage`}
+              aria-selected={mode === item}
+              tabIndex={mode === item ? 0 : -1}
+              onClick={() => switchMode(item)}
+              onKeyDown={event => handleTabKeyDown(event, i)}
+            >
+              {modes[item]}
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="synced-frame">
         <div
           id={`${id}-stage`}
-          role="tabpanel"
-          aria-labelledby={`${id}-mode-${mode}`}
+          role={HAS_HUMAN_THIRD_VIEW ? "tabpanel" : undefined}
+          aria-labelledby={HAS_HUMAN_THIRD_VIEW ? `${id}-mode-${mode}` : undefined}
           className={`synced-stage mode-${mode}`}
         >
-          <div className="synced-pane">
-            <div className="synced-pane-label">{labels.human}</div>
+          {/* Row 1: Human Demonstration (First-Person, Third-Person) */}
+          <div className={`synced-pane${HAS_HUMAN_THIRD_VIEW && mode === "third" ? " is-hidden" : ""}`}>
+            <div className="synced-pane-label">{humanFirstLabel}</div>
             <div className="synced-video-box">
               <video
-                ref={humanRef}
-                src={STREAM_MEDIA.human.src}
-                poster={STREAM_MEDIA.human.poster}
+                ref={humanFirstRef}
+                src={STREAM_MEDIA.humanFirst.src}
+                poster={STREAM_MEDIA.humanFirst.poster}
                 muted
                 playsInline
                 preload="metadata"
-                aria-label={`${title} — ${labels.human}`}
+                aria-label={`${title} — ${humanFirstLabel}`}
                 onLoadedMetadata={() => {
-                  const d = humanRef.current?.duration;
+                  const d = humanFirstRef.current?.duration;
                   if (d && Number.isFinite(d)) setDuration(d);
                 }}
                 onError={() => setFailed(true)}
@@ -311,37 +342,58 @@ export function SyncedComparisonPlayer({
             </div>
           </div>
 
-          <div className={`synced-pane${mode === "third" ? " is-hidden" : ""}`}>
-            <div className="synced-pane-label">{labels.ego}</div>
+          {HAS_HUMAN_THIRD_VIEW && (
+            <div className={`synced-pane${mode === "first" ? " is-hidden" : ""}`}>
+              <div className="synced-pane-label">{labels.humanThird}</div>
+              <div className="synced-video-box">
+                <video
+                  ref={humanThirdRef}
+                  src={STREAM_MEDIA.humanThird.src}
+                  poster={STREAM_MEDIA.humanThird.poster}
+                  muted
+                  playsInline
+                  preload="metadata"
+                  aria-label={`${title} — ${labels.humanThird}`}
+                  onError={() => setFailed(true)}
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Row 2: Cross-Embodiment Robot Simulation (First-Person, Third-Person) */}
+          <div className={`synced-pane${HAS_HUMAN_THIRD_VIEW && mode === "third" ? " is-hidden" : ""}`}>
+            <div className="synced-pane-label">{robotFirstLabel}</div>
             <div className="synced-video-box">
               <video
-                ref={egoRef}
-                src={STREAM_MEDIA.ego.src}
-                poster={STREAM_MEDIA.ego.poster}
+                ref={robotFirstRef}
+                src={STREAM_MEDIA.robotFirst.src}
+                poster={STREAM_MEDIA.robotFirst.poster}
                 muted
                 playsInline
                 preload="metadata"
-                aria-label={`${title} — ${labels.ego}`}
+                aria-label={`${title} — ${robotFirstLabel}`}
                 onError={() => setFailed(true)}
               />
             </div>
           </div>
 
-          <div className={`synced-pane${mode === "ego" ? " is-hidden" : ""}`}>
-            <div className="synced-pane-label">{labels.third}</div>
-            <div className="synced-video-box">
-              <video
-                ref={thirdRef}
-                src={STREAM_MEDIA.third.src}
-                poster={STREAM_MEDIA.third.poster}
-                muted
-                playsInline
-                preload="metadata"
-                aria-label={`${title} — ${labels.third}`}
-                onError={() => setFailed(true)}
-              />
+          {HAS_HUMAN_THIRD_VIEW && (
+            <div className={`synced-pane${mode === "first" ? " is-hidden" : ""}`}>
+              <div className="synced-pane-label">{labels.robotThird}</div>
+              <div className="synced-video-box">
+                <video
+                  ref={robotThirdRef}
+                  src={STREAM_MEDIA.robotThird.src}
+                  poster={STREAM_MEDIA.robotThird.poster}
+                  muted
+                  playsInline
+                  preload="metadata"
+                  aria-label={`${title} — ${labels.robotThird}`}
+                  onError={() => setFailed(true)}
+                />
+              </div>
             </div>
-          </div>
+          )}
 
           {!started && (
             <button
@@ -369,9 +421,7 @@ export function SyncedComparisonPlayer({
           >
             <svg viewBox="0 0 20 20" width="14" height="14" fill="currentColor" aria-hidden="true">
               {playing ? (
-                <>
-                  <path d="M5 3h3v14H5zM12 3h3v14h-3z" />
-                </>
+                <path d="M5 3h3v14H5zM12 3h3v14h-3z" />
               ) : (
                 <path d="m6 3 11 7-11 7V3Z" />
               )}

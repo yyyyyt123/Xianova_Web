@@ -107,7 +107,7 @@
   },
   "opening": {
     "label": "Xianova brand introduction",
-    "tagline": "UNDERSTAND STRUCTURE · GENERALIZE ACTION",
+    "tagline": "UNDERSTAND STRUCTURE · GENERALIZE MANIPULATION",
     "replay": "Replay intro"
   },
   "particleHero": {
@@ -143,17 +143,20 @@
   "technicalPages": {
     "embodiment": {
       "intro": "Compare how different robot embodiments perform the same task from a single human demonstration.",
-      "demoTitle": "Cross-Embodiment Renderings",
+      "demoTitle": "Physical Plausibility",
       "pourTitle": "One pouring demonstration, two robot embodiments",
       "pourDescription": "Watch L7 and Bot2 side by side as each picks up the bottle, pours, and puts it back.",
       "shelfTitle": "Long-horizon shelf picking: physical plausibility",
-      "shelfDescription": "Three independent streams played in frame sync—compare the human demonstration against egocentric and third-person simulations for contact, obstacle avoidance, and object stability.",
-      "modeEgo": "Same-view",
+      "shelfDescription": "Frame-synced comparison of the human demonstration and cross-embodiment simulation—inspecting contact, obstacle avoidance, and object stability.",
+      "modeDual": "Dual-view",
+      "modeFirst": "First-person",
       "modeThird": "Third-person",
-      "modeTriple": "All three views",
       "labelHuman": "Human demonstration",
-      "labelEgo": "Same-view simulation",
-      "labelThird": "Third-person view",
+      "labelRobot": "Cross-embodiment simulation",
+      "labelHumanFirst": "Human · First-person",
+      "labelHumanThird": "Human · Third-person",
+      "labelRobotFirst": "Robot · First-person",
+      "labelRobotThird": "Robot · Third-person",
       "modeGroupLabel": "Choose comparison view",
       "timelineLabel": "Synchronized playback progress",
       "speedLabel": "Playback speed"
@@ -168,7 +171,8 @@
       "adjustedLayout": "Adjusted layout",
       "reconstructionTab": "Scene reconstruction",
       "reconstructionTitle": "From a real kitchen to a simulated scene",
-      "reconstructionDescription": "Compare the recorded kitchen, the reconstruction, and the simulation to see how the layout and moving parts are represented."
+      "reconstructionDescription": "Compare the recorded kitchen, the reconstruction, and the simulation to see how the layout and moving parts are represented.",
+      "moreDemosNote": "More real-robot demos coming soon."
     }
   },
   "researchNotes": {

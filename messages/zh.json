@@ -79,7 +79,7 @@
   },
   "opening": {
     "label": "夏仙创新品牌开场",
-    "tagline": "感知结构 · 理解关系 · 泛化行动",
+    "tagline": "感知结构 · 理解关系 · 泛化操作",
     "replay": "重播开场"
   },
   "particleHero": {
@@ -115,17 +115,20 @@
   "technicalPages": {
     "embodiment": {
       "intro": "从同一段人类示教出发，对照不同机器人本体如何完成同一项操作。",
-      "demoTitle": "跨本体渲染对照",
+      "demoTitle": "符合物理合理性",
       "pourTitle": "同一段倒水示教，两个机器人本体",
       "pourDescription": "并排播放 L7 和 Bot2 的动作，对照两个本体如何拿瓶、倾倒和放回。",
       "shelfTitle": "长程多物体货架拣选：物理合理性对照",
-      "shelfDescription": "三段独立视频逐帧同步播放，对照人类示教与机器人第一/第三人称仿真执行，观察抓握接触、双臂避障与放篮堆叠的物理合理性。",
-      "modeEgo": "同视角对照",
-      "modeThird": "第三人称对照",
-      "modeTriple": "三视角同屏",
+      "shelfDescription": "逐帧同步对照人类示教与跨本体仿真执行，观察抓握接触、双臂避障与放篮堆叠的物理合理性。",
+      "modeDual": "双视角同屏",
+      "modeFirst": "第一视角",
+      "modeThird": "第三视角",
       "labelHuman": "人类示教",
-      "labelEgo": "同视角仿真",
-      "labelThird": "第三人称全景",
+      "labelRobot": "跨本体仿真",
+      "labelHumanFirst": "人类示教 · 第一视角",
+      "labelHumanThird": "人类示教 · 第三视角",
+      "labelRobotFirst": "跨本体 · 第一视角",
+      "labelRobotThird": "跨本体 · 第三视角",
       "modeGroupLabel": "切换对照视角",
       "timelineLabel": "同步播放进度",
       "speedLabel": "播放倍速"
@@ -140,7 +143,8 @@
       "adjustedLayout": "调整后布局",
       "reconstructionTab": "场景重建",
       "reconstructionTitle": "从厨房实景到仿真场景",
-      "reconstructionDescription": "对照现场采集画面、重建结果和仿真场景，观察厨房布局和可动部件如何呈现在仿真中。"
+      "reconstructionDescription": "对照现场采集画面、重建结果和仿真场景，观察厨房布局和可动部件如何呈现在仿真中。",
+      "moreDemosNote": "更多真机 Demo 敬请期待"
     }
   },
   "researchNotes": {

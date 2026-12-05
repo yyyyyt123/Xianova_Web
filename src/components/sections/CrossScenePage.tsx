@@ -36,6 +36,7 @@ export async function CrossScenePage() {
               comparisonLabels: [page("referenceLayout"), page("adjustedLayout")],
             },
           ]} />
+          <p className="technical-coming-soon"><span aria-hidden="true" />{page("moreDemosNote")}</p>
         </div>
       </section>
       <Why />
