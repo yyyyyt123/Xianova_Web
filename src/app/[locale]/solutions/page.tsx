@@ -1,6 +1,6 @@
+import { notFound } from "next/navigation";
 import { setRequestLocale, getTranslations } from "next-intl/server";
 import type { Metadata } from "next";
-import { Solutions } from "@/components/sections/Solutions";
 import { routing } from "@/i18n/routing";
 import { localizedSiteName } from "@/lib/seo";
 
@@ -41,10 +41,5 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function SolutionsRoute({ params }: Props) {
   const { locale } = await Promise.resolve(params);
   setRequestLocale(locale);
-
-  return (
-    <div className="bg-page">
-      <Solutions />
-    </div>
-  );
+  notFound();
 }

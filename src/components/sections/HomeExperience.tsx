@@ -143,7 +143,7 @@ export function HomePathways() {
   const audiences = solutions.raw("audiences") as { title: string; desc: string }[];
   return <section className="home-pathways editorial-section" id="explore"><div className="editorial-wrap pathways-grid">
     <FadeIn><SectionLabel number="02">{t("possibilities")}</SectionLabel><h2 className="editorial-title">{t("pathwaysTitle")}</h2><p className="editorial-description">{solutions("desc")}</p><div className="pathways-art"><GeometryStudy variant={2} /></div></FadeIn>
-    <div className="pathway-list focus-collection">{audiences.map((item, i) => <ArrowLink href="/solutions" key={item.title} className="pathway-row focus-item"><span className="pathway-number">0{i + 1}</span><span className="pathway-content"><strong>{item.title}</strong><span>{item.desc}</span></span></ArrowLink>)}</div>
+    <div className="pathway-list focus-collection">{audiences.map((item, i) => <ArrowLink href="/contact" key={item.title} className="pathway-row focus-item"><span className="pathway-number">0{i + 1}</span><span className="pathway-content"><strong>{item.title}</strong><span>{item.desc}</span></span></ArrowLink>)}</div>
   </div></section>;
 }
 

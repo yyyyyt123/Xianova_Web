@@ -35,12 +35,6 @@ export async function CrossScenePage() {
               description: page("layoutDescription"),
               comparisonLabels: [page("referenceLayout"), page("adjustedLayout")],
             },
-            {
-              asset: "kitchen-scene-reconstruction",
-              tab: page("reconstructionTab"),
-              title: page("reconstructionTitle"),
-              description: page("reconstructionDescription"),
-            },
           ]} />
         </div>
       </section>

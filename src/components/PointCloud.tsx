@@ -67,8 +67,7 @@ export function PointCloud({ shape = 0, animated = false, onAvailabilityChange }
       fieldRef.current = null;
       try {
         const prefersStatic =
-          window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
-          window.matchMedia("(max-width: 1023px)").matches;
+          window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         fieldRef.current = createParticleField(canvas, {
           shape: configRef.current.shape,
           animated: configRef.current.animated,

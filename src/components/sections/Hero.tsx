@@ -26,12 +26,10 @@ export function Hero() {
 
   useEffect(() => {
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const narrow = window.matchMedia("(max-width: 1023px)");
-    const update = () => setAnimated(!preference.matches && !narrow.matches);
+    const update = () => setAnimated(!preference.matches);
     update();
     preference.addEventListener("change", update);
-    narrow.addEventListener("change", update);
-    return () => { preference.removeEventListener("change", update); narrow.removeEventListener("change", update); };
+    return () => { preference.removeEventListener("change", update); };
   }, []);
 
   useEffect(() => {

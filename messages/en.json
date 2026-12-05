@@ -145,7 +145,18 @@
       "intro": "Compare how different robot embodiments perform the same task from a single human demonstration.",
       "demoTitle": "Cross-Embodiment Renderings",
       "pourTitle": "One pouring demonstration, two robot embodiments",
-      "pourDescription": "Watch L7 and Bot2 side by side as each picks up the bottle, pours, and puts it back."
+      "pourDescription": "Watch L7 and Bot2 side by side as each picks up the bottle, pours, and puts it back.",
+      "shelfTitle": "Long-horizon shelf picking: physical plausibility",
+      "shelfDescription": "Three independent streams played in frame sync—compare the human demonstration against egocentric and third-person simulations for contact, obstacle avoidance, and object stability.",
+      "modeEgo": "Same-view",
+      "modeThird": "Third-person",
+      "modeTriple": "All three views",
+      "labelHuman": "Human demonstration",
+      "labelEgo": "Same-view simulation",
+      "labelThird": "Third-person view",
+      "modeGroupLabel": "Choose comparison view",
+      "timelineLabel": "Synchronized playback progress",
+      "speedLabel": "Playback speed"
     },
     "scene": {
       "intro": "See how a demonstrated manipulation skill adapts to new objects and layouts, and how ORGA extracts transferable geometric relationships.",

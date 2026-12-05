@@ -86,7 +86,7 @@ void main() {
   float ambientRad=clamp(a_markMeta.w-3.,0.,1.);
 
   float ringU=clamp((-a_markMeta.w-.02)/.96,0.,1.);
-  float ringArc=min(ringU,1.-ringU)*2.;
+  float ringArc=1.-min(ringU,1.-ringU)*2.;
   float ringAngle=ringU*TAU+u_time*.12;
   float ringBreath=1.+.005*sin(ringAngle*3.-u_time*1.2);
   mat3 ringSpin=turnZ(u_time*.08);
@@ -99,23 +99,23 @@ void main() {
   float swirlAmp=.006*(1.-edgeWeight)*(isUpper+isLower);
   vec3 bladeSwirl=vec3(vec2(-a_markMeta.y,a_markMeta.x)*sin(swirlPhase)*swirlAmp,.003*cos(swirlPhase)*(1.-edgeWeight));
 
-  // Opening Causal Genesis (0.0s - 4.15s): Ring -> Upper Human -> Waist -> Permanent Lower Humanoid
+  // Opening Causal Genesis (0.0s - 4.15s): Ring (6->12) -> Lower Blade -> Waist -> Permanent Upper Blade
   float ringGen=smoothstep(ringArc*.85,ringArc*.85+.28,u_time);
   float ringLead=ringGen*(1.-ringGen)*4.;
-  float upperDelay=.75+upperPos*.85+a_grain.w*.22;
-  float upperGen=smoothstep(upperDelay,upperDelay+.52,u_time);
+  float lowerDelay=.75+(1.-lowerPos)*.85+a_grain.w*.22;
+  float lowerGen=smoothstep(lowerDelay,lowerDelay+.52,u_time);
 
-  float lowerGenStart=2.05+lowerPos*.85+a_grain.w*.32;
-  float gGen=clamp((u_time-lowerGenStart)/.95,0.,1.);
+  float upperGenStart=2.05+(1.-upperPos)*.85+a_grain.w*.32;
+  float gGen=clamp((u_time-upperGenStart)/.95,0.,1.);
   float gEase=gGen*gGen*(3.-2.*gGen);
-  vec3 pUpperSrc=vec3(-a_mark.x,-a_mark.y,a_mark.z+.02);
+  vec3 pLowerSrc=vec3(-a_mark.x,-a_mark.y,a_mark.z+.02);
   vec3 pWaist=vec3(.04*sin(a_grain.x*TAU),0.,.085+.03*a_grain.y);
-  vec3 lowerGenPos=(1.-gEase)*(1.-gEase)*pUpperSrc+2.*(1.-gEase)*gEase*pWaist+gEase*gEase*a_mark;
-  float lowerVisibility=step(.002,gGen)*smoothstep(0.,.12,gGen);
-  float lowerGenFlight=sin(gEase*3.14159265);
+  vec3 upperGenPos=(1.-gEase)*(1.-gEase)*pLowerSrc+2.*(1.-gEase)*gEase*pWaist+gEase*gEase*a_mark;
+  float upperVisibility=step(.002,gGen)*smoothstep(0.,.12,gGen);
+  float upperGenFlight=sin(gEase*3.14159265);
 
-  vec3 lowerPosLocal=lowerGenPos+bladeSwirl*gEase;
-  vec3 upperPosLocal=a_mark+bladeSwirl;
+  vec3 lowerPosLocal=a_mark+bladeSwirl;
+  vec3 upperPosLocal=upperGenPos+bladeSwirl*gEase;
   vec3 markPoint=ringPos*isRing+upperPosLocal*isUpper+lowerPosLocal*isLower+a_mark*isAmbient;
   vec3 bladeNormLocal=normalize(vec3(a_markMeta.xy*.68,.73));
   vec3 markNormLocal=normalize(ringNormLocal*isRing+bladeNormLocal*(isUpper+isLower)+vec3(0.,0.,1.)*isAmbient);
@@ -166,16 +166,16 @@ void main() {
   markPoint+=drift*(.18+.62*a_grain.w)*spread;
   spatialPoint+=drift*(.18+.62*a_grain.w)*spread+spatialNormal*(a_grain.z-.5)*.016*rim;
 
-  float humanT=u_time*.60;
-  float robotT=(u_time-.55)*.60;
+  float lowerT=u_time*.60;
+  float upperT=(u_time-.55)*.60;
   mat3 ambRot=turnX(.028*sin(u_time*.24)+u_tilt.y*.85)
     *turnY(-.045+.035*cos(u_time*.20)+u_tilt.x*1.05);
   mat3 ringRot=turnX(.048*sin(u_time*.32)+u_tilt.y*1.25)
     *turnY(-.07+.055*cos(u_time*.26)+u_tilt.x*1.55)*turnZ(.02*sin(u_time*.20));
-  mat3 upperRot=turnX(.055*sin(humanT)+u_tilt.y*1.45)
-    *turnY(-.08+.085*cos(humanT*.78)+u_tilt.x*1.75)*turnZ(.028*sin(humanT*.56));
-  mat3 lowerRot=turnX(.050*sin(robotT)+u_tilt.y*1.35)
-    *turnY(-.08+.078*cos(robotT*.78)+u_tilt.x*1.65)*turnZ(-.022*sin(robotT*.56));
+  mat3 upperRot=turnX(.055*sin(upperT)+u_tilt.y*1.45)
+    *turnY(-.08+.085*cos(upperT*.78)+u_tilt.x*1.75)*turnZ(.028*sin(upperT*.56));
+  mat3 lowerRot=turnX(.050*sin(lowerT)+u_tilt.y*1.35)
+    *turnY(-.08+.078*cos(lowerT*.78)+u_tilt.x*1.65)*turnZ(-.022*sin(lowerT*.56));
   mat3 markRot=ringRot*isRing+upperRot*isUpper+lowerRot*isLower+ambRot*isAmbient;
   mat3 rotation=turnX(-.86+.06*sin(u_time*.09)+u_tilt.y)
     *turnY(.22+.10*sin(u_time*.06)+u_tilt.x)*turnZ(.72+.10*sin(u_time*.07));
@@ -211,8 +211,8 @@ void main() {
   float orbPhase=ringAngle-u_time*(TAU/10.);
   float twinArc=pow(max(1e-4,cos(orbPhase)),10.)*.82+pow(max(1e-4,-cos(orbPhase)),12.)*.46;
 
-  float upperDensity=mix(.48+.14*(1.-markFacing),.78,edgeWeight)*upperGen;
-  float lowerDensity=mix(.48+.14*(1.-markFacing),.78,edgeWeight)*lowerVisibility*(1.+.32*lowerGenFlight);
+  float lowerDensity=mix(.48+.14*(1.-markFacing),.78,edgeWeight)*lowerGen;
+  float upperDensity=mix(.48+.14*(1.-markFacing),.78,edgeWeight)*upperVisibility*(1.+.32*upperGenFlight);
   float ringDensity=.76*ringGen*(1.+.24*twinArc+.38*ringLead);
   float ambGen=smoothstep(.15,1.35,u_time);
   float ambFalloff=1.-smoothstep(.35,1.,ambientRad);
@@ -235,8 +235,8 @@ void main() {
   v_alpha*=1.-objectClearance*.68*u_weights.z;
   float spatialSignal=(aggregation*pattern*.30+carrier*relationLane*.58+pointerLift)*u_weights.z;
   float ringFlowSignal=isRing*max(min(.84,twinArc),ringLead*.90);
-  float upperFlowSignal=isUpper*(upperGen*(1.-upperGen)*.95);
-  float lowerFlowSignal=isLower*(lowerGenFlight*.88);
+  float lowerFlowSignal=isLower*(lowerGen*(1.-lowerGen)*.95);
+  float upperFlowSignal=isUpper*(upperGenFlight*.88);
   float hoverSignal=max(proximity*.88,mirrorProx*.82);
   float markSignal=ringFlowSignal+upperFlowSignal+lowerFlowSignal+hoverSignal;
   v_signal=clamp(mix(markSignal,spatialSignal,spatial),0.,.94);
@@ -250,7 +250,8 @@ void main() {
   v_tone=mix(v_tone,.24,semantic);
   v_signal=mix(v_signal,mix(.30,.92,axis)*(.4+.6*semanticActivation),semantic);
 
-  float basePx=clamp(u_size.y/162.,3.0,5.8);
+  float cellPx=.00891*u_layout.z*u_size.y;
+  float basePx=clamp(cellPx*.54,1.8,5.8);
   float sealPx=basePx*(.94+.14*edgeWeight)*(1.+.18*touchStrength);
   float ambPx=basePx*mix(.42,1.02,clamp(proximity+mirrorProx*.85,0.,1.));
   float pixelDiam=sealPx*(1.-isAmbient)+ambPx*isAmbient;
@@ -392,14 +393,14 @@ export function createParticleField(canvas: HTMLCanvasElement, initial?: Particl
     const tablet = !compact && width <= 1023;
     const aspect = width / height;
     const markScale = compact
-      ? clamp(aspect * 1.18, 0.46, 0.64)
+      ? clamp(aspect * 1.38, 0.56, 0.72)
       : tablet
         ? clamp(Math.min(aspect / 1.24, 0.96), 0.64, 0.96)
         : clamp(Math.min(aspect / 1.18, 1.30), 0.72, 1.30);
     const spatialScale = markScale * 0.84;
     const scale = (markScale * weights[0] + spatialScale * (1 - weights[0])) * (1 + .005 * Math.sin(time * .23));
     const centreX = compact ? 0 : tablet ? 0.32 : 0.36;
-    const centreY = compact ? -0.09 : -0.02;
+    const centreY = compact ? -0.06 : -0.02;
     gl.uniform1f(uniforms.time, time);
     gl.uniform1f(uniforms.dpr, dpr);
     gl.uniform1f(uniforms.density, clamp(wanted / activeCount, 1, 1.6));
@@ -467,6 +468,7 @@ export function createParticleField(canvas: HTMLCanvasElement, initial?: Particl
     }
     wanted = width * height * .22;
     activeCount = Math.round(clamp(wanted, 65000, capacity) * quality);
+    if (width <= 1023) activeCount = Math.min(activeCount, 48000);
     canvas.dataset.particles = String(activeCount);
     dpr = Math.min(devicePixelRatio || 1, 2, Math.sqrt(4000000 / (width * height)));
     canvas.width = Math.round(width * dpr);

@@ -117,7 +117,18 @@
       "intro": "从同一段人类示教出发，对照不同机器人本体如何完成同一项操作。",
       "demoTitle": "跨本体渲染对照",
       "pourTitle": "同一段倒水示教，两个机器人本体",
-      "pourDescription": "并排播放 L7 和 Bot2 的动作，对照两个本体如何拿瓶、倾倒和放回。"
+      "pourDescription": "并排播放 L7 和 Bot2 的动作，对照两个本体如何拿瓶、倾倒和放回。",
+      "shelfTitle": "长程多物体货架拣选：物理合理性对照",
+      "shelfDescription": "三段独立视频逐帧同步播放，对照人类示教与机器人第一/第三人称仿真执行，观察抓握接触、双臂避障与放篮堆叠的物理合理性。",
+      "modeEgo": "同视角对照",
+      "modeThird": "第三人称对照",
+      "modeTriple": "三视角同屏",
+      "labelHuman": "人类示教",
+      "labelEgo": "同视角仿真",
+      "labelThird": "第三人称全景",
+      "modeGroupLabel": "切换对照视角",
+      "timelineLabel": "同步播放进度",
+      "speedLabel": "播放倍速"
     },
     "scene": {
       "intro": "看同一项操作如何适应新的物体与场景布局，了解 ORGA 如何从示教中提取可迁移的几何关系。",

@@ -5,7 +5,6 @@ const ROUTES = [
   "/",
   "/cross-embodiment",
   "/cross-scene",
-  "/solutions",
   "/news",
   "/about",
   "/careers",

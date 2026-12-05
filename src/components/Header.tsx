@@ -19,7 +19,6 @@ export function Header() {
   const links = [
     ["/cross-embodiment", "crossEmbodiment"],
     ["/cross-scene", "crossScene"],
-    ["/solutions", "solutions"],
     ["/news", "news"],
     ["/about", "about"],
     ["/careers", "careers"],
